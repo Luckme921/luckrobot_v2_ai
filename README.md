@@ -1,11 +1,9 @@
 # LuckRobot AI
 
-
-
-> **[Paper Reproducibility & Deployment Status (`v1.0-paper`)]**
+> **[Paper Reproducibility & Deployment Status (`v1.1-paper`)]**
 > This repository hosts the System 2 (Cerebrum / AI) software stack for our *Autonomous Robots* manuscript (*"LuckRobot: Language-Guided Semantic Navigation with Active Disambiguation and Physically Decoupled Safe Autonomy for Domestic Service Robots"*).
-> - **Full Reproducibility Package & Deployment Matrix**: [`luckrobot_v2/paper_benchmarks/REPRODUCIBILITY_MATRIX.md`](https://github.com/Luckme921/luckrobot_v2/blob/v1.0-paper/paper_benchmarks/REPRODUCIBILITY_MATRIX.md) | Release [`v1.0-paper`](https://github.com/Luckme921/luckrobot_v2/releases/tag/v1.0-paper)
-> - **Scope Transparency**: Hardware-deployed edge ASR, streaming TTS, and concurrent ToolBatch modules are hosted here, while the ROS 2 navigation hook in `tool_router.py` intentionally retains a `MOCK` stub on this public base branch pending live end-to-end semantic navigation integration. All reproducible KAST-Map disambiguation (`EXP-4`/`4B`/`4C`), LOS docking, and concurrency benchmarks (`EXP-1`–`EXP-6D`, audit logs, and `SHA256SUMS.txt`) are archived in the `v1.0-paper` release.
+> - **Full Reproducibility Package & Deployment Matrix**: [`luckrobot_v2/paper_benchmarks/REPRODUCIBILITY_MATRIX.md`](https://github.com/Luckme921/luckrobot_v2/blob/v1.1-paper/paper_benchmarks/REPRODUCIBILITY_MATRIX.md) | Release [`v1.1-paper`](https://github.com/Luckme921/luckrobot_v2/releases/tag/v1.1-paper)
+> - **Scope Transparency**: Hardware-deployed edge ASR, streaming TTS, and concurrent ToolBatch modules are hosted here, while `cloud/agent/tool_router.py` intentionally retains a `MOCK` ROS 2 navigation stub in this public base repository pending archived end-to-end voice-to-Nav2 logs. All reproducible code–math aligned pure-NumPy benchmarks (`EXP-1`–`EXP-6D`, calibrated $\gamma=4.5$, 4-floorplan KAST-Map, and 16-bag Jetson braking audit `EXP-7`, audit logs, and `SHA256SUMS.txt`) are archived in the [`v1.1-paper`](https://github.com/Luckme921/luckrobot_v2/releases/tag/v1.1-paper) release.
 
 LuckRobot 是由 **哔哩哔哩 UP主 luckme** 开发的家用移动服务机器人。
 
