@@ -271,11 +271,17 @@ def run_exp6c_relocation():
 
 
 # ==============================================================================
-# EXP-6D: Exact Theorem-1 Verification, Out-of-Assumption Stress & a_eff Sweep
+# EXP-6D: Exact Theorem-1 Verification, Adversarial Boundary Audit & a_eff Sweep
 # ==============================================================================
-def _vcbf(d_edge: float, r_safe: float, t_bar: float, a_eff: float) -> float:
-    d_avail = max(0.0, d_edge - r_safe)
+def _vcbf(d_edge: float, r_safe: float, t_bar: float, a_eff: float, eps_trap: float = 0.0) -> float:
+    """Closed-form inverse stopping envelope speed ceiling (exact quadratic root)."""
+    d_avail = max(0.0, d_edge - r_safe - eps_trap)
     return max(0.0, -t_bar * a_eff + math.sqrt(max(0.0, (t_bar * a_eff) ** 2 + 2.0 * a_eff * d_avail)))
+
+
+def _d_stop_invariant(v_pipe: float, r_safe: float, tau_hat: float, a_eff: float, eps_trap: float) -> float:
+    """Exact discrete-time inductive braking invariant I(k): d_k >= d_stop(v_pipe(t_k); tau_hat)."""
+    return r_safe + v_pipe * tau_hat + (v_pipe ** 2) / (2.0 * a_eff) + eps_trap
 
 
 def _run_exp6d_regime(regime: str, v_max: float = 0.75, a_eff: float = 0.72, a_max: float = 0.85,
@@ -284,6 +290,7 @@ def _run_exp6d_regime(regime: str, v_max: float = 0.75, a_eff: float = 0.72, a_m
     R_ROBOT = 0.21
     R_OBS = 0.16
     R_SAFE = 0.22
+    EPS_TRAP = 0.125 * a_eff * (DT ** 2)  # Exact discrete trapezoidal final-step bound: a_eff*DT^2/8 (0.225 mm at a_eff=0.72)
     if taus is None:
         taus = [0, 50, 100, 150, 200, 250]
     if methods is None:
@@ -291,7 +298,7 @@ def _run_exp6d_regime(regime: str, v_max: float = 0.75, a_eff: float = 0.72, a_m
     out = {m: {} for m in methods}
 
     # Minimum static reveal horizon at worst-case tau=250 ms (+4% conservative tau_hat = 0.26 s -> tau_eff=0.31 s)
-    d_worst_in_assump = R_SAFE + v_max * (0.25 * 1.04 + DT) + (v_max ** 2) / (2.0 * a_eff)
+    d_worst_in_assump = R_SAFE + v_max * (0.25 * 1.04 + DT) + (v_max ** 2) / (2.0 * a_eff) + EPS_TRAP
 
     for m in methods:
         for tau_ms in taus:
@@ -302,7 +309,10 @@ def _run_exp6d_regime(regime: str, v_max: float = 0.75, a_eff: float = 0.72, a_m
             coll_free_cnt = 0
             margin_ok_cnt = 0  # Strict Theorem-1 invariant: min(d_surf) >= R_SAFE (extra >= 1.0 cm!)
             h1_cnt, h2_cnt, h3_cnt, all_prem_cnt = 0, 0, 0, 0
-            pre_trig_h3_cnt, trig_latch_1cyc_cnt = 0, 0
+            pre_trig_I_cnt, trig_latch_1cyc_cnt = 0, 0
+            pre_trig_steps_total = 0
+            disp_bound_viol_steps = 0
+            inductive_I_viol_steps = 0
             d_surf_inits, obs_xs = [], []
             min_clrs, mean_vs = [], []
 
@@ -325,32 +335,28 @@ def _run_exp6d_regime(regime: str, v_max: float = 0.75, a_eff: float = 0.72, a_m
                 d_surf_inits.append(d_edge_init)
                 obs_xs.append(obs_x)
 
-                # Exact Theorem-1 hypotheses (H1, H2, H3) across detection t_0 -> braking-trigger t_trig
-                h1_ok = (tau_true + DT <= tau_eff + 1e-12) if m == "Ours-TOPP-CBF" else False
+                # Exact Theorem-1 hypotheses (H1, H2, H3) using discrete invariant I(k)
+                h1_ok = (tau_true <= tau_hat + 1e-12) if m == "Ours-TOPP-CBF" else False
                 h2_ok = (a_max >= a_eff - 1e-12)
-                d_req_h3 = R_SAFE + v * tau_eff + (v ** 2) / (2.0 * a_eff)
-                h3_ok = (d_edge_init >= d_req_h3 - 1e-12) if m == "Ours-TOPP-CBF" else False
+                d_req_I0 = _d_stop_invariant(v, R_SAFE, tau_hat, a_eff, EPS_TRAP)
+                h3_ok = (d_edge_init >= d_req_I0 - 1e-12) if m == "Ours-TOPP-CBF" else False
 
-                # FIXED delay queue: exact delay_steps elements (ZERO fake delay when tau_ms == 0!)
+                # Exact FIFO delay queue (None when tau_ms == 0 -> zero fake delay!)
                 q_cmd = deque([v] * delay_steps) if delay_steps > 0 else None
                 collided = False
                 margin_violated = False
                 braking_latched = False
                 min_c = 10.0
                 vs_tr = []
-                # Exact Theorem-1 trajectory-wide verification flags:
-                #   1. pre_trig_h3_ok: H3 holds at EVERY pre-trigger step t in [t_0, t_trig]
-                #   2. trig_latch_1cyc_ok: v_cmd=0 latches within <= 1 control cycle (DT=50 ms) upon reaching t_trig
                 v_peak_brake = v
                 h2_no_overshoot = True
                 h3_at_brake_ok = h3_ok
-                pre_trig_h3_ok = h3_ok
+                pre_trig_I_ok = h3_ok
                 trig_latch_1cyc_ok = False
-                trig_step = None
 
                 for step_i in range(160):
                     d_edge = (obs_x - R_OBS) - x
-                    clr = d_edge - R_ROBOT  # Robot-surface clearance; R_SAFE corresponds to clr >= 0.01 m (1.0 cm)
+                    clr = d_edge - R_ROBOT
                     min_c = min(min_c, clr)
                     vs_tr.append(v)
                     if clr <= 0.0:
@@ -362,6 +368,9 @@ def _run_exp6d_regime(regime: str, v_max: float = 0.75, a_eff: float = 0.72, a_m
                     if v < 0.005:
                         break
 
+                    was_pre_trig = not braking_latched
+                    v_hat_step = v
+
                     if m == "Pure-Pursuit":
                         v_cmd = 0.0 if d_edge < 0.40 else v_max
                     elif m == "RPP":
@@ -371,31 +380,39 @@ def _run_exp6d_regime(regime: str, v_max: float = 0.75, a_eff: float = 0.72, a_m
                         v_cmd = v_max * max(0.0, (d_edge - R_ROBOT - 0.10) / max(0.30, taper_start - R_ROBOT - 0.10)) if d_edge < taper_start else v_max
                     elif m == "Ours-NoCBF":
                         v_cmd = 0.0 if (d_edge - v * tau_hat) < 0.44 else v_max
-                    else:  # Ours-TOPP-CBF (tau_eff = tau_hat + DT) and Ours-NoDelay (tau_eff = 0.0)
+                    elif m == "Ours-NoDelay":
                         if braking_latched:
                             v_cmd = 0.0
                         else:
-                            # Unified Theorem-1 trigger-instant braking rule:
-                            # Pre-trigger (t in [t_0, t_trig)): clamp v_cmd <= v_CBF(d_surf - v_peak*DT) so H3 stays
-                            # invariant; at t_trig (first cycle where next-step reach touches boundary), latch v_cmd = 0!
-                            v_peak_q = max([v] + (list(q_cmd) if q_cmd is not None else []))
-                            if m == "Ours-TOPP-CBF":
-                                d_req_now = R_SAFE + v_peak_q * tau_eff + (v_peak_q ** 2) / (2.0 * a_eff)
-                                pre_trig_h3_ok = pre_trig_h3_ok and (d_edge >= d_req_now - 1e-9)
-                            v_cbf_now = _vcbf(d_edge, R_SAFE, tau_eff, a_eff)
-                            v_cbf_next = _vcbf(d_edge - v_peak_q * DT, R_SAFE, tau_eff, a_eff)
-                            if (v_cbf_now <= v_peak_q + 1e-9) or (v_cbf_next <= v_peak_q + 1e-9):
+                            v_cap_nd = _vcbf(d_edge, R_SAFE, 0.0, a_eff, 0.0)
+                            if v >= v_cap_nd - 1e-9:
                                 braking_latched = True
-                                trig_step = step_i
-                                trig_latch_1cyc_ok = True  # Latched on the EXACT trigger step (0-cycle lag <= DT)
                                 v_cmd = 0.0
-                                v_peak_brake = v_peak_q
-                                if m == "Ours-TOPP-CBF":
-                                    d_req_trig = R_SAFE + v_peak_q * tau_eff + (v_peak_q ** 2) / (2.0 * a_eff)
-                                    h3_at_brake_ok = h3_at_brake_ok and (d_edge >= d_req_trig - 1e-9)
                             else:
-                                # Pre-trigger feasibility clamp: never enqueue speed violating next-step H3!
-                                v_cmd = min(v_max, v_cbf_next)
+                                v_cmd = min(v_max, v_cap_nd)
+                    else:  # Ours-TOPP-CBF: Exact One-Step Lookahead Admission Law (Theorem 1)
+                        if braking_latched:
+                            v_cmd = 0.0
+                        else:
+                            v_pipe = max([v] + (list(q_cmd) if q_cmd is not None else []))
+                            d_req_I = _d_stop_invariant(v_pipe, R_SAFE, tau_hat, a_eff, EPS_TRAP)
+                            if d_edge < d_req_I - 1e-9:
+                                pre_trig_I_ok = False
+                                inductive_I_viol_steps += 1
+                            # Closed-form one-step lookahead admissible peak ceiling using tau_eff = tau_hat + DT
+                            v_bar = _vcbf(d_edge, R_SAFE, tau_eff, a_eff, EPS_TRAP)
+                            if v_pipe > v_bar + 1e-12:
+                                # Immediate braking latch on exact step t_trig (0-cycle lag <= DT)
+                                braking_latched = True
+                                trig_latch_1cyc_ok = True
+                                v_cmd = 0.0
+                                v_peak_brake = v_pipe
+                                h3_at_brake_ok = h3_at_brake_ok and (d_edge >= d_req_I - 1e-9)
+                            else:
+                                # Admitted step: clamp u_k <= v_bar so v_hat_k = max(v_pipe, u_k) <= v_bar
+                                # guarantees BOTH dx_k <= v_hat_k*DT AND I(k+1) inductively for ALL tau >= 0!
+                                v_cmd = min(v_max, v_bar)
+                            v_hat_step = max(v_pipe, v_cmd)
 
                     if q_cmd is None:
                         v_del = v_cmd
@@ -407,8 +424,12 @@ def _run_exp6d_regime(regime: str, v_max: float = 0.75, a_eff: float = 0.72, a_m
                     v_new = max(0.0, v_prev + float(np.clip(v_del - v_prev, -a_max * DT, a_max * DT)))
                     if braking_latched and v_new > v_peak_brake + 1e-9:
                         h2_no_overshoot = False
-                    # Exact piecewise-constant-acceleration kinematics over [t, t+DT] (zero Euler bias!)
-                    x += 0.5 * (v_prev + v_new) * DT
+                    dx_step = 0.5 * (v_prev + v_new) * DT
+                    if m == "Ours-TOPP-CBF" and was_pre_trig and (not braking_latched):
+                        pre_trig_steps_total += 1
+                        if dx_step > v_hat_step * DT + 1e-12:
+                            disp_bound_viol_steps += 1
+                    x += dx_step
                     v = v_new
 
                 if not collided:
@@ -417,19 +438,19 @@ def _run_exp6d_regime(regime: str, v_max: float = 0.75, a_eff: float = 0.72, a_m
                     margin_ok_cnt += 1
                 h1_cnt += int(h1_ok)
                 h2_cnt += int(h2_ok and h2_no_overshoot)
-                h3_cnt += int(h3_ok and pre_trig_h3_ok and h3_at_brake_ok)
-                pre_trig_h3_cnt += int(pre_trig_h3_ok)
+                h3_cnt += int(h3_ok and pre_trig_I_ok and h3_at_brake_ok)
+                pre_trig_I_cnt += int(pre_trig_I_ok)
                 trig_latch_1cyc_cnt += int(trig_latch_1cyc_ok)
-                all_prem_cnt += int(h1_ok and h2_ok and h2_no_overshoot and h3_ok and pre_trig_h3_ok and h3_at_brake_ok and trig_latch_1cyc_ok)
+                all_prem_cnt += int(h1_ok and h2_ok and h2_no_overshoot and h3_ok and pre_trig_I_ok and h3_at_brake_ok and trig_latch_1cyc_ok)
                 min_clrs.append(min_c * 100.0)
                 mean_vs.append(float(np.mean(vs_tr)))
 
             entry = {
-                "safe_pct": round(100.0 * coll_free_cnt / 30.0, 1),            # Collision-Free Rate (d_surf > R_robot)
-                "margin_ok_pct": round(100.0 * margin_ok_cnt / 30.0, 1),       # Theorem-1 Margin Rate (d_surf >= R_safe)
+                "safe_pct": round(100.0 * coll_free_cnt / 30.0, 1),
+                "margin_ok_pct": round(100.0 * margin_ok_cnt / 30.0, 1),
                 "below_rsafe_cnt": int(30 - margin_ok_cnt),
-                "min_clr_cm": round(float(np.mean(min_clrs)), 2),              # Mean min clearance
-                "worst_clr_cm": round(float(np.min(min_clrs)), 3),             # Worst-case min clearance across 30 trials
+                "min_clr_cm": round(float(np.mean(min_clrs)), 2),
+                "worst_clr_cm": round(float(np.min(min_clrs)), 3),
                 "mean_v": round(float(np.mean(mean_vs)), 3),
                 "d_surf_init_range_m": [round(float(np.min(d_surf_inits)), 3), round(float(np.max(d_surf_inits)), 3)],
                 "obs_center_range_m": [round(float(np.min(obs_xs)), 3), round(float(np.max(obs_xs)), 3)],
@@ -438,9 +459,12 @@ def _run_exp6d_regime(regime: str, v_max: float = 0.75, a_eff: float = 0.72, a_m
                 entry["h1_met"] = f"{h1_cnt}/30"
                 entry["h2_met"] = f"{h2_cnt}/30"
                 entry["h3_met"] = f"{h3_cnt}/30"
-                entry["pre_trig_h3_met"] = f"{pre_trig_h3_cnt}/30"
+                entry["pre_trig_h3_met"] = f"{pre_trig_I_cnt}/30"
                 entry["latch_at_trig_met"] = f"{trig_latch_1cyc_cnt}/30"
                 entry["h1_h2_h3_met"] = f"{all_prem_cnt}/30"
+                entry["pre_trig_steps_checked"] = int(pre_trig_steps_total)
+                entry["disp_bound_violations"] = int(disp_bound_viol_steps)
+                entry["inductive_I_violations"] = int(inductive_I_viol_steps)
             out[m][str(tau_ms)] = entry
 
     print(f"\n[EXP-6D | {regime} | v={v_max} a_eff={a_eff} a_max={a_max}]:")
@@ -451,26 +475,118 @@ def _run_exp6d_regime(regime: str, v_max: float = 0.75, a_eff: float = 0.72, a_m
         )
         extra = ""
         if m == "Ours-TOPP-CBF" and "0" in out[m] and "250" in out[m]:
-            extra = f" [0ms:{out[m]['0']['h1_h2_h3_met']} 250ms:{out[m]['250']['h1_h2_h3_met']}]"
+            extra = f" [0ms:{out[m]['0']['h1_h2_h3_met']} dispV={out[m]['0']['disp_bound_violations']} | 250ms:{out[m]['250']['h1_h2_h3_met']} dispV={out[m]['250']['disp_bound_violations']}]"
         print(f"  {m:15s}: {row}{extra}")
     return out
+
+
+def _run_adversarial_boundary_audit(n_trials: int = 1000, v_max: float = 0.75, a_eff: float = 0.72, a_max: float = 0.85):
+    """
+    1,000-trial adversarial tight-boundary audit specifically targeting zero-delay acceleration
+    and exact H3-equality edge cases across all tau in {0, 50, 100, 150, 200, 250} ms.
+    """
+    DT = 0.05
+    R_ROBOT = 0.21
+    R_SAFE = 0.22
+    EPS_TRAP = 0.125 * a_eff * (DT ** 2)
+    rng = np.random.default_rng(9910)
+    taus = [0, 50, 100, 150, 200, 250]
+
+    total_pre_steps = 0
+    disp_viols = 0
+    inv_viols = 0
+    rsafe_viols = 0
+    min_inv_margin_mm = 1e9
+    min_clr_mm = 1e9
+
+    for ti in range(n_trials):
+        tau_ms = 0 if ti < 400 else taus[ti % len(taus)]  # Heavy 400-trial stress on 0 ms accelerating boundary!
+        tau_true = tau_ms / 1000.0
+        tau_hat = tau_true  # Tightest possible H1 equality: tau_hat == tau_true!
+        tau_eff = tau_hat + DT
+        delay_steps = int(round(tau_true / DT))
+        # Wide initial speed range [0.15, 0.75] so 0 ms trials actively accelerate toward v_max right near boundary!
+        v = float(rng.uniform(0.15, v_max))
+        d_eq = _d_stop_invariant(v, R_SAFE, tau_hat, a_eff, EPS_TRAP)
+        # First 200 trials start on the EXACT equality boundary d_0 = d_eq (0.000 mm slack!); rest add U[0, 40 mm]
+        slack = 0.0 if ti < 200 else float(rng.uniform(0.0, 0.04))
+        d_edge = d_eq + slack
+        q_cmd = deque([v] * delay_steps) if delay_steps > 0 else None
+        braking_latched = False
+
+        for _ in range(180):
+            min_clr_mm = min(min_clr_mm, (d_edge - R_ROBOT) * 1000.0)
+            if d_edge < R_SAFE - 1e-9:
+                rsafe_viols += 1
+                break
+            if v < 1e-6:
+                break
+            was_pre = not braking_latched
+            v_pipe = max([v] + (list(q_cmd) if q_cmd is not None else []))
+            if not braking_latched:
+                inv_margin = (d_edge - _d_stop_invariant(v_pipe, R_SAFE, tau_hat, a_eff, EPS_TRAP)) * 1000.0
+                min_inv_margin_mm = min(min_inv_margin_mm, inv_margin)
+                if inv_margin < -1e-6:
+                    inv_viols += 1
+                v_bar = _vcbf(d_edge, R_SAFE, tau_eff, a_eff, EPS_TRAP)
+                if v_pipe > v_bar + 1e-12:
+                    braking_latched = True
+                    v_cmd = 0.0
+                else:
+                    v_cmd = min(v_max, v_bar)
+                v_hat = max(v_pipe, v_cmd)
+            else:
+                v_cmd = 0.0
+                v_hat = v_pipe
+
+            if q_cmd is None:
+                v_del = v_cmd
+            else:
+                q_cmd.append(v_cmd)
+                v_del = q_cmd.popleft()
+            v_prev = v
+            v_new = max(0.0, v_prev + float(np.clip(v_del - v_prev, -a_max * DT, a_max * DT)))
+            dx = 0.5 * (v_prev + v_new) * DT
+            if was_pre and (not braking_latched):
+                total_pre_steps += 1
+                if dx > v_hat * DT + 1e-12:
+                    disp_viols += 1
+            d_edge -= dx
+            v = v_new
+
+    res = {
+        "trials": n_trials,
+        "zero_ms_accelerating_trials": 400,
+        "exact_h3_equality_trials": 200,
+        "pre_trigger_steps_checked": int(total_pre_steps),
+        "single_step_disp_bound_violations": int(disp_viols),
+        "inductive_I_violations": int(inv_viols),
+        "rsafe_violations": int(rsafe_viols),
+        "min_inductive_margin_mm": round(float(min_inv_margin_mm), 4),
+        "worst_robot_surface_clearance_mm": round(float(min_clr_mm), 3),
+        "eps_trap_mm": round(EPS_TRAP * 1000.0, 4),
+    }
+    print(f"\n[EXP-6D Adversarial Boundary Audit ({n_trials} trials)]: {res}")
+    return res
 
 
 def run_exp6d_highspeed_cbf():
     in_assump = _run_exp6d_regime("in_assumption", v_max=0.75, a_eff=0.72, a_max=0.85)
     out_stress = _run_exp6d_regime("out_of_assumption_stress", v_max=0.75, a_eff=0.72, a_max=0.85)
+    adv_audit = _run_adversarial_boundary_audit(n_trials=1000, v_max=0.75, a_eff=0.72, a_max=0.85)
 
     # Deceleration sensitivity sweep bridging deployed LuckFollowPath controller decel parameter (0.35 m/s^2 @ 0.40 m/s) to sim 0.72 m/s^2 (v=0.75 m/s)
     aeff_sweep = {}
     configs = [
-        ("ctrl_0.35_at_0.40mps", 0.40, 0.35, 0.42),   # Deployed LuckFollowPath linear decel parameter (0.35 m/s^2 @ 0.40 m/s)
+        ("ctrl_0.35_at_0.40mps", 0.40, 0.35, 0.42),
         ("smoother_0.50_at_0.75mps", 0.75, 0.50, 0.60),
         ("sim_0.72_at_0.75mps", 0.75, 0.72, 0.85),
     ]
     for label, vmax, aeff, amax in configs:
         sub = _run_exp6d_regime("in_assumption", v_max=vmax, a_eff=aeff, a_max=amax,
                                 methods=["RPP-Tuned", "Ours-TOPP-CBF"], taus=[0, 150, 250])
-        d_req_250 = round(0.22 + vmax * (0.25 * 1.04 + 0.05) + (vmax ** 2) / (2.0 * aeff), 3)
+        eps_t = 0.125 * aeff * (0.05 ** 2)
+        d_req_250 = round(0.22 + vmax * (0.25 * 1.04 + 0.05) + (vmax ** 2) / (2.0 * aeff) + eps_t, 3)
         aeff_sweep[label] = {
             "v_max_mps": vmax, "a_eff_ms2": aeff, "a_max_ms2": amax,
             "d_sense_stat_250ms_m": d_req_250,
@@ -478,9 +594,10 @@ def run_exp6d_highspeed_cbf():
         }
 
     return {
-        "unified_params": {"DT": 0.05, "R_ROBOT": 0.21, "R_OBS": 0.16, "R_SAFE": 0.22, "V_MAX": 0.75, "A_MAX": 0.85, "A_EFF": 0.72},
+        "unified_params": {"DT": 0.05, "R_ROBOT": 0.21, "R_OBS": 0.16, "R_SAFE": 0.22, "V_MAX": 0.75, "A_MAX": 0.85, "A_EFF": 0.72, "EPS_TRAP_MM": round(0.125 * 0.72 * (0.05 ** 2) * 1000.0, 4)},
         "in_assumption_H1_H3": in_assump,
         "out_of_assumption_stress": out_stress,
+        "adversarial_boundary_1000": adv_audit,
         "aeff_sensitivity_sweep": aeff_sweep,
     }
 

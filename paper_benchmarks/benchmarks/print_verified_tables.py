@@ -1,7 +1,7 @@
 """
-Cross-platform table verifier for LuckRobot v1.3-paper reproducibility package.
+Cross-platform table verifier for LuckRobot v1.4-paper reproducibility package.
 Reads EXP-1..EXP-7 JSON artifacts directly (no hardcoded absolute paths) and prints
-every quantitative metric reported in Tables 4-13 of the Autonomous Robots manuscript.
+every quantitative metric reported in Tables 2-13 of the Autonomous Robots manuscript.
 """
 import argparse
 import json
@@ -91,15 +91,20 @@ def main():
               f"R3={v['r3_skewed_synonym_acc_pct']:5.1f}% | R4 C/W/SA/UA={v['r4_correct_disp_pct']:4.1f}/{v['r4_wrong_disp_pct']:4.1f}/{v['r4_safe_abort_pct']:4.1f}/{v['r4_unnec_abort_pct']:4.1f}% | "
               f"R5={v['r5_low_conf_safe_reject_pct']:5.1f}% | Turns={v['avg_turns_500q']:.2f}")
     if "exp4c_reply_stress" in d4:
-        print("  EXP-4C-Stress (500 Realistic Natural-Language / Colloquial / ASR / Read-Back Queries):")
+        print("  EXP-4C-Stress (600 NL / Colloquial / ASR / Negation / Conditional Read-Back Queries):")
         for reg, vv in d4["exp4c_reply_stress"].items():
+            if reg == "negation_unit_audit_500":
+                print(f"    Negation 5-Phrase Unit Audit (500): {vv}")
+                continue
             r1, r2 = vv["KAST-Full-1R"], vv["KAST-Full-2R"]
             rb_str = ""
-            if "KAST-Full-2R+Readback" in vv:
-                rb = vv["KAST-Full-2R+Readback"]
-                rb_str = f" | 2R+RB C/W/A={rb['correct_pct']:5.1f}/{rb['wrong_pct']:4.1f}/{rb['abort_pct']:4.1f}% (T={rb['avg_turns']:.2f})"
+            if "readback_catch_rate_sensitivity_sweep" in vv:
+                sw = vv["readback_catch_rate_sensitivity_sweep"]
+                exp_w = "/".join(f"{sw[k]['theoretical_expected_wrong_pct']:.1f}" for k in ("p_catch_0pct","p_catch_50pct","p_catch_80pct","p_catch_95pct"))
+                sim_w = "/".join(f"{sw[k]['sim_wrong_pct']:.0f}" for k in ("p_catch_0pct","p_catch_50pct","p_catch_80pct","p_catch_95pct"))
+                rb_str = f" | RB sweep (0/50/80/95%): exp={exp_w}%, sim={sim_w}%"
             print(f"    {reg:30s} | 1R C/W/A={r1['correct_pct']:5.1f}/{r1['wrong_pct']:4.1f}/{r1['abort_pct']:4.1f}% | "
-                  f"2R C/W/A={r2['correct_pct']:5.1f}/{r2['wrong_pct']:4.1f}/{r2['abort_pct']:4.1f}%{rb_str}")
+                  f"2R C/W/A={r2['correct_pct']:5.1f}/{r2['wrong_pct']:4.1f}/{r2['abort_pct']:4.1f}% (T={r2['avg_turns']:.2f}){rb_str}")
 
     print("\n=== TABLE 10 (EXP-5 Cerebrum ToolBatch + Streaming TTS) ===")
     for k, v in d5["tool_batch"].items():
@@ -125,6 +130,11 @@ def main():
             print(f"    {ctrl:14s} | CF 0/150/250={c0['safe_pct']:5.1f}/{c150['safe_pct']:5.1f}/{c250['safe_pct']:5.1f}% | "
                   f"Margin={c0['margin_ok_pct']:5.1f}/{c150['margin_ok_pct']:5.1f}/{c250['margin_ok_pct']:5.1f}% | "
                   f"w250={c250['worst_clr_cm']:+6.2f}cm | v={c0['mean_v']:.3f}/{c150['mean_v']:.3f}/{c250['mean_v']:.3f} m/s{extra}")
+    if "adversarial_boundary_1000" in d6["exp6d_highspeed_cbf"]:
+        adv = d6["exp6d_highspeed_cbf"]["adversarial_boundary_1000"]
+        print(f"  EXP-6D [adversarial_boundary_1000]: trials={adv['trials']}, pre_steps={adv['pre_trigger_steps_checked']}, "
+              f"dispV={adv['single_step_disp_bound_violations']}, invV={adv['inductive_I_violations']}, "
+              f"rsafeV={adv['rsafe_violations']}, minI={adv['min_inductive_margin_mm']}mm, worstClr={adv['worst_robot_surface_clearance_mm']}mm")
     if "aeff_sensitivity_sweep" in d6["exp6d_highspeed_cbf"]:
         print("  EXP-6D [aeff_sensitivity_sweep]:")
         for sk, sv in d6["exp6d_highspeed_cbf"]["aeff_sensitivity_sweep"].items():
@@ -135,17 +145,19 @@ def main():
 
     if d7 and "full_16bag_closed_loop_navigation_campaign" in d7:
         c16 = d7["full_16bag_closed_loop_navigation_campaign"]
-        print("\n=== FULL 16-BAG CLOSED-LOOP PHYSICAL NAVIGATION CAMPAIGN (Table 13 / Sec. 6.8) ===")
-        print(f"  {c16['total_bags']} bags | {c16['total_duration_s']:.1f} s ({c16['total_duration_s']/3600:.2f} h) | "
+        print("\n=== FULL 16-BAG LIVE ROS 2 CLOSED-LOOP PHYSICAL NAVIGATION CAMPAIGN (Table 13 / Sec. 6.8) ===")
+        print(f"  {c16['total_bags']} live bags | {c16['total_duration_s']:.1f} s ({c16['total_duration_s']/3600:.2f} h) | "
               f"path={c16['total_wheel_path_m']:.2f} m | plans={c16['total_global_plans']} | "
-              f"cam={c16['total_camera_safety_frames']} (>0.35s: {c16['total_camera_gaps_gt_350ms']}, {c16['camera_continuity_pct']}%, 0-drop bags={c16['zero_drop_bags_ratio']}) | "
-              f"tegra={c16['total_tegrastats_s']} s (CPU p50={c16['cpu_p50_range_pct']}%, peak={c16['cpu_peak_pct']}%) | ekf_stalls={c16['total_ekf_stalls_ge_1s']}")
+              f"eps={c16['total_closed_loop_episodes_reached']}/{c16['total_closed_loop_episodes']} ({c16['all16_episode_reach_rate_pct']}%, med CTE p90={c16['all16_episode_cte_p90_median_cm']} cm) | "
+              f"cam_int={c16['camera_compliant_intervals_le_350ms']}/{c16['total_camera_adjacent_intervals']} ({c16['camera_interframe_compliance_pct']:.3f}%, mov_gaps={c16['camera_active_motion_gaps_gt_350ms']}, max_mov={c16['camera_active_motion_max_gap_s']}s) | "
+              f"CM_unified={c16['cm_unified_all16_changed_total']} ({c16['cm_unified_all16_pct']}%, Oct25={c16['cm_unified_oct25_4bag_changed_total']}) | "
+              f"tegra={c16['total_tegrastats_s']} s (CPU p50={c16['cpu_p50_range_pct']}%, peak={c16['cpu_peak_pct']}%)")
     if d7 and "physical_braking_16bag_audit" in d7:
         br = d7["physical_braking_16bag_audit"]
-        print("\n=== PHYSICAL 16-BAG BRAKING AUDIT (Suite 9 / Table 2) ===")
-        print(f"  Scanned {br['total_bags_scanned']} bags ({br['total_duration_s']:.1f} s), max_vx={br['max_ekf_vx_ms']:.3f} m/s, "
-              f"n_stops>=0.25m/s={br['n_stops_from_ge_025_ms']}, peak200ms={br['peak_200ms_motor_decel_range_top2_ms2']} m/s^2, "
-              f"e2e_avg={br['e2e_avg_decel_range_top2_ms2']} m/s^2, CM_zero_cuts={len(br['collision_monitor_zero_cut_stops'])}")
+        print("\n=== PHYSICAL 16-BAG BRAKING DISTRIBUTION (Suite 9 / Table 2) ===")
+        print(f"  Scanned {br['total_bags_scanned']} live bags ({br['total_duration_s']:.1f} s), max_vx={br['max_ekf_vx_ms']:.3f} m/s, "
+              f"n_stops>=0.25m/s={br['n_stops_from_ge_025_ms']}, peak200ms_all22={br['peak_200ms_decel_all22_summary_ms2']}, "
+              f"top2={br['peak_200ms_motor_decel_range_top2_ms2']}, e2e_all22={br['e2e_avg_decel_all22_summary_ms2']}, CM_zero_cuts={len(br['collision_monitor_zero_cut_stops'])}")
 
 
 if __name__ == "__main__":

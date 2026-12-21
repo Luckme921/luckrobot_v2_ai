@@ -340,6 +340,8 @@ REPLY_STOPWORDS = {
     "the", "a", "an", "i", "mean", "meant", "go", "to", "one", "in", "by", "near",
     "please", "yes", "yeah", "it", "is", "its", "that", "this", "my", "our",
     "take", "me", "navigate", "want", "need", "ok", "okay", "uh", "um", "for", "of",
+    "anything", "any", "other", "than", "not", "no", "never", "dont", "don", "t",
+    "do", "except", "exclude", "excluding", "instead", "rather", "but", "actually",
 }
 
 COLLOQUIAL_CANON = {
@@ -422,41 +424,138 @@ def eval_entropy_margin(scores: np.ndarray, beta: float = BETA_TEMP):
     return H, float(ss[0] - ss[1]), pr
 
 
-def extract_reply_slots(reply_text: str, cands: list):
+_NEG_RE = re.compile(
+    r"\b(?:not|never|don't|dont|do\s+not|except|exclude|excluding|other\s+than|instead\s+of|rather\s+than)\b|^\s*no\b",
+    re.IGNORECASE,
+)
+_CLAUSE_SPLIT_RE = re.compile(r"[.;,!]+|\b(?:but|rather\s+than|instead\s+of|actually)\b|\bi\s+mean\b", re.IGNORECASE)
+
+
+def _extract_clause_slots(clause_text: str, cands: list, shared_cats: set, known_room_toks: set):
+    raw_toks = normalize_tokens(clause_text, strip_stopwords=True, exclude_words=shared_cats)
+    canon_toks = [COLLOQUIAL_CANON.get(t, t) for t in raw_toks]
+    room_toks = [t for t in canon_toks if t in known_room_toks]
+    attr_toks = [t for t in canon_toks if t not in known_room_toks]
+    return " ".join(room_toks), " ".join(attr_toks), " ".join(canon_toks)
+
+
+def parse_reply_semantics(reply_text: str, cands: list) -> dict:
     """
-    Normalize punctuation/casing/stopwords and extract independent room and attribute cue slots
-    (excluding shared category nouns such as 'door'/'table' so sentences like 'I mean the bedroom door.'
-    cleanly resolve the room slot without dilution or cross-candidate category bleed).
+    4-state semantic reply parser supporting natural phrasing, negation, and target correction:
+      1. POSITIVE_TARGET:      mentions a target positively ("the bedroom door", "Take me to the study door, please!")
+      2. EXCLUDED_TARGET:      negates/excludes candidate(s) only ("not the bedroom door", "anything except the bedroom door",
+                               "I don't mean the bedroom door") -> excludes matched candidates and re-prompts remaining set
+      3. TARGET_CORRECTION:    excludes wrong target AND names positive target ("not the bedroom door, the study door",
+                               "Not the bedroom door. I mean the study door.") -> excludes negated, selects positive
+      4. UNRESOLVED_AMBIGUITY: no discriminating room/attribute tokens -> pauses safely without dispatching
     """
     shared_cats = {c["cat"].lower() for c in cands}
-    raw_toks = normalize_tokens(reply_text, strip_stopwords=True, exclude_words=shared_cats)
-    canon_toks = [COLLOQUIAL_CANON.get(t, t) for t in raw_toks]
     known_room_toks = set()
     for c in cands:
         known_room_toks.update(normalize_tokens(c["room"]))
-    room_toks = [t for t in canon_toks if t in known_room_toks]
-    attr_toks = [t for t in canon_toks if t not in known_room_toks]
-    return " ".join(room_toks), " ".join(attr_toks), " ".join(canon_toks), shared_cats
+
+    # Handle "X instead of Y" / "X rather than Y" by tagging the post-marker clause as negated
+    low = reply_text.lower()
+    clauses = []
+    # First split on hard punctuation / discourse pivots while keeping explicit negation scope
+    raw_parts = [p.strip() for p in re.split(r"[.;,!]+|\bbut\b|\bi\s+mean\b", low) if p.strip()]
+    for part in raw_parts:
+        m_ins = re.search(r"\b(?:instead\s+of|rather\s+than|except(?:\s+for)?)\b", part)
+        if m_ins:
+            pre = part[:m_ins.start()].strip()
+            post = part[m_ins.end():].strip()
+            if pre:
+                clauses.append((bool(_NEG_RE.search(pre)), pre))
+            if post:
+                clauses.append((True, post))
+        else:
+            clauses.append((bool(_NEG_RE.search(part)), part))
+
+    pos_rooms, pos_attrs, pos_all = [], [], []
+    neg_rooms, neg_attrs, neg_all = [], [], []
+    for is_neg, cl in clauses:
+        rs, ats, alls = _extract_clause_slots(cl, cands, shared_cats, known_room_toks)
+        if not alls:
+            continue
+        if is_neg:
+            if rs: neg_rooms.append(rs)
+            if ats: neg_attrs.append(ats)
+            neg_all.append(alls)
+        else:
+            if rs: pos_rooms.append(rs)
+            if ats: pos_attrs.append(ats)
+            pos_all.append(alls)
+
+    has_pos = bool(pos_all)
+    has_neg = bool(neg_all)
+    if has_pos and has_neg:
+        state = "TARGET_CORRECTION"
+    elif has_pos:
+        state = "POSITIVE_TARGET"
+    elif has_neg:
+        state = "EXCLUDED_TARGET"
+    else:
+        state = "UNRESOLVED_AMBIGUITY"
+
+    return {
+        "state": state,
+        "pos_room": " ".join(pos_rooms),
+        "pos_attr": " ".join(pos_attrs),
+        "pos_all": " ".join(pos_all),
+        "neg_room": " ".join(neg_rooms),
+        "neg_attr": " ".join(neg_attrs),
+        "neg_all": " ".join(neg_all),
+        "shared_cats": shared_cats,
+    }
+
+
+def extract_reply_slots(reply_text: str, cands: list):
+    """Backward-compatible helper returning positive room/attr/all slots and shared category set."""
+    sem = parse_reply_semantics(reply_text, cands)
+    return sem["pos_room"], sem["pos_attr"], sem["pos_all"], sem["shared_cats"]
+
+
+def _slot_sim_to_cand(room_slot: str, attr_slot: str, all_slot: str, shared_cats: set, c: dict) -> float:
+    s_room = token_cosine_sim(room_slot, c["room"]) if room_slot else 0.0
+    s_attr = token_cosine_sim(attr_slot, c["attr"], strip_stopwords=True, exclude_words=shared_cats) if attr_slot else 0.0
+    s_both = token_cosine_sim(all_slot, f"{c['room']} {c['attr']}", strip_stopwords=True, exclude_words=shared_cats) if all_slot else 0.0
+    return max(s_room, s_attr, s_both)
 
 
 def update_scores_with_reply(scores: np.ndarray, cands: list, reply_text: str, rng,
                              beta: float = BETA_TEMP, gamma: float = GAMMA_REPLY) -> np.ndarray:
     """
-    Exact Paper Eq. (8) log-likelihood additive score update with normalized slot-extracted similarity:
-      s'_m = s_m + beta * gamma * sim_slot(u_reply, room_m, attrs_m)
-    Independently extracts room and attribute slots after punctuation/case/stopword/synonym normalization
-    so natural phrasings ("bedroom.", "the bedroom door", "I mean the bedroom door.") resolve cleanly.
+    Exact Paper Eq. (8) log-likelihood additive score update extended with 4-state negation/correction:
+      - POSITIVE_TARGET:      s'_m = s_m + beta * gamma * sim_pos(u_reply, c_m)
+      - EXCLUDED_TARGET:      eliminates negated candidates (s'_m = s_m - 2.0) without boosting remaining candidates,
+                              leaving remaining >=2 candidates above TAU_H so the gate re-prompts safely!
+      - TARGET_CORRECTION:    eliminates negated candidate(s) AND boosts positive target slot
+      - UNRESOLVED_AMBIGUITY: no discriminating update -> gate pauses/re-prompts safely
     """
-    room_slot, attr_slot, all_slot, shared_cats = extract_reply_slots(reply_text, cands)
-    sims = []
-    for c in cands:
-        s_room = token_cosine_sim(room_slot, c["room"]) if room_slot else 0.0
-        s_attr = token_cosine_sim(attr_slot, c["attr"], strip_stopwords=True, exclude_words=shared_cats) if attr_slot else 0.0
-        s_both = token_cosine_sim(all_slot, f"{c['room']} {c['attr']}", strip_stopwords=True, exclude_words=shared_cats) if all_slot else 0.0
-        # When an explicit room slot is present, prioritize room match & full match; otherwise use attribute/synonym match
-        sim = max(s_room, s_attr, s_both)
-        sims.append(float(np.clip(sim + rng.normal(0.0, 0.015), 0.0, 1.0)))
-    return scores + (beta * gamma) * np.array(sims, dtype=np.float64)
+    sem = parse_reply_semantics(reply_text, cands)
+    updated = np.array(scores, dtype=np.float64).copy()
+    shared_cats = sem["shared_cats"]
+
+    # 1. Apply exclusion mask for negated candidates
+    excluded = np.zeros(len(cands), dtype=bool)
+    if sem["neg_all"]:
+        for idx, c in enumerate(cands):
+            sim_neg = _slot_sim_to_cand(sem["neg_room"], sem["neg_attr"], sem["neg_all"], shared_cats, c)
+            if sim_neg >= 0.45:
+                excluded[idx] = True
+                updated[idx] -= 2.0  # Strong log-odds exclusion (softmax weight < 1e-7)
+
+    # 2. Apply positive Eq. (8) likelihood boost when positive target cue is present
+    if sem["pos_all"]:
+        sims = []
+        for idx, c in enumerate(cands):
+            if excluded[idx]:
+                sims.append(0.0)
+                continue
+            sim = _slot_sim_to_cand(sem["pos_room"], sem["pos_attr"], sem["pos_all"], shared_cats, c)
+            sims.append(float(np.clip(sim + rng.normal(0.0, 0.015), 0.0, 1.0)))
+        updated = updated + (beta * gamma) * np.array(sims, dtype=np.float64)
+    return updated
 
 
 def simulate_user_reply(target: dict, round_idx: int, asr_corrupt: bool, rng) -> str:
@@ -977,17 +1076,16 @@ def run_exp4b_open_set_rejection(seed: int = 4999):
 
 def run_exp4c_reply_stress(seed: int = 4950):
     """
-    EXP-4C-Stress (500 paired queries, 100 per realistic reply/ASR stress condition + spoken read-back gate):
-      S1_Short_Room_Only:           User gives terse 1-word room reply ("bedroom", "study", ...)
+    EXP-4C-Stress (600 paired queries across S1-S6 + 5-phrase negation unit audit + read-back catch-rate sweep):
+      S1_Short_Room_Only:           Terse 1-word room reply ("bedroom", "study", ...)
       S2_Natural_Language_Sentence: Full natural phrasing w/ punctuation & stopwords
-                                    ("bedroom.", "the bedroom", "the bedroom door", "I mean the bedroom door.",
-                                     "Take me to the <room> door, please!")
-      S3_Colloquial_NoRoomHint:     Colloquial/synonym cue ONLY in BOTH rounds ("wood", "front", "patio", "panel")
-                                    without artificially injecting canonical room names in Round 2!
+      S3_Colloquial_NoRoomHint:     Colloquial/synonym cue ONLY in BOTH rounds (zero room-name hint)
       S4_ASR_Room_Garble_15pct:     15% ASR drops room word leaving generic/ambiguous phrase; 85% natural reply
-      S5_ASR_Cross_Target_15pct:    15% ASR mishears reply as a DIFFERENT valid door — evaluated WITHOUT and WITH
-                                    spoken goal read-back confirmation (95% user catch rate on wrong read-back)
-                                    quantifying both wrong-dispatch reduction and extra turn cost (+delta turns)!
+      S5_ASR_Cross_Target_15pct:    15% ASR mishears reply as a DIFFERENT valid door — plus conditional read-back
+                                    sensitivity sweep over user error-catch rate p_catch in {0%, 50%, 80%, 95%}
+      S6_Negation_And_Correction:   50% pure exclusion ("not the <wrong> door", "anything except...", "I don't mean...")
+                                    + 50% explicit target correction ("not the <wrong> door, the <true> door",
+                                    "Not the <wrong> door. I mean the <true> door.")
     """
     rng = np.random.default_rng(seed)
     door_cands = [
@@ -1009,43 +1107,62 @@ def run_exp4c_reply_stress(seed: int = 4950):
         "I mean the {room} door.",
         "Take me to the {room} door, please!",
     ]
+    excl_templates = [
+        "not the {wrong} door",
+        "anything except the {wrong} door",
+        "I don't mean the {wrong} door",
+    ]
+    corr_templates = [
+        "not the {wrong} door, the {room} door",
+        "Not the {wrong} door. I mean the {room} door.",
+        "no, the {room} door instead of the {wrong} door",
+    ]
     regimes = (
         "S1_Short_Room_Only",
         "S2_Natural_Language_Sentence",
         "S3_Colloquial_NoRoomHint",
         "S4_ASR_Room_Garble_15pct",
         "S5_ASR_Cross_Target_15pct",
+        "S6_Negation_And_Correction",
     )
     out = {}
     for reg in regimes:
         s1r = {"corr": 0, "wrong": 0, "abort": 0, "turns": 0}
         s2r = {"corr": 0, "wrong": 0, "abort": 0, "turns": 0}
-        s2r_rb = {"corr": 0, "wrong": 0, "abort": 0, "turns": 0}
+        rb_rates = (0.0, 0.50, 0.80, 0.95)
+        rb_sweep = {p: {"corr": 0, "wrong": 0, "abort": 0, "turns": 0} for p in rb_rates}
         for qi in range(100):
             gt = int(rng.integers(0, 4))
             t_ent = door_cands[gt]
+            wrong_id = int(rng.choice([i for i in range(4) if i != gt]))
+            w_ent = door_cands[wrong_id]
             sc = score_candidates({"cat": "door", "room": "", "attr": ""}, door_cands, rng)
 
             def make_reply(is_r2: bool):
                 if reg == "S1_Short_Room_Only":
                     return t_ent["room"]
                 elif reg == "S2_Natural_Language_Sentence":
-                    tmpl = nl_templates[qi % len(nl_templates)]
-                    return tmpl.format(room=t_ent["room"])
+                    return nl_templates[qi % len(nl_templates)].format(room=t_ent["room"])
                 elif reg == "S3_Colloquial_NoRoomHint":
-                    # Strict honest test: Round 2 repeats a colloquial attribute WITHOUT injecting canonical room name!
                     return str(rng.choice(colloq_map[gt]))
                 elif reg == "S4_ASR_Room_Garble_15pct":
                     if rng.random() < 0.15:
                         return str(rng.choice(["the door", "over there", "that door", "near the corner"]))
-                    tmpl = nl_templates[qi % len(nl_templates)]
-                    return tmpl.format(room=t_ent["room"])
-                else:  # S5_ASR_Cross_Target_15pct
+                    return nl_templates[qi % len(nl_templates)].format(room=t_ent["room"])
+                elif reg == "S5_ASR_Cross_Target_15pct":
                     if rng.random() < 0.15:
-                        wrong_id = int(rng.choice([i for i in range(4) if i != gt]))
-                        w_ent = door_cands[wrong_id]
-                        return f"I mean the {w_ent['room']} door."
+                        w2 = door_cands[int(rng.choice([i for i in range(4) if i != gt]))]
+                        return f"I mean the {w2['room']} door."
                     return f"the {t_ent['room']} door"
+                else:  # S6_Negation_And_Correction
+                    if qi < 50:
+                        # Pure exclusion in R1 (must NOT select excluded door; must pause & re-prompt!) -> positive in R2
+                        if not is_r2:
+                            return excl_templates[qi % len(excl_templates)].format(wrong=w_ent["room"])
+                        return f"the {t_ent['room']} door"
+                    else:
+                        # Explicit target correction in R1 ("not the wrong door, the true door") -> resolve in 1 round!
+                        return corr_templates[qi % len(corr_templates)].format(wrong=w_ent["room"], room=t_ent["room"])
 
             r1 = make_reply(False)
             sc1 = update_scores_with_reply(sc, door_cands, r1, rng)
@@ -1058,46 +1175,83 @@ def run_exp4c_reply_stress(seed: int = 4950):
                 H2, ds2, _ = eval_entropy_margin(sc2)
                 if H2 > TAU_H or ds2 < DELTA_AMB:
                     s2r["abort"] += 1; s2r["turns"] += 3
-                    s2r_rb["abort"] += 1; s2r_rb["turns"] += 3
+                    for p in rb_rates:
+                        rb_sweep[p]["abort"] += 1; rb_sweep[p]["turns"] += 3
                 else:
                     pred2 = int(np.argmax(sc2))
                     s2r["corr" if pred2 == gt else "wrong"] += 1; s2r["turns"] += 3
-                    # Read-back confirmation turn (+1 turn; user catches wrong target 95% of time & corrects)
-                    s2r_rb["turns"] += 4
-                    if pred2 == gt:
-                        s2r_rb["corr"] += 1
-                    else:
-                        if rng.random() < 0.95:
-                            s2r_rb["corr"] += 1  # user hears wrong read-back ("No, bedroom door") -> corrected!
+                    u_catch = rng.random()
+                    for p in rb_rates:
+                        rb_sweep[p]["turns"] += 4
+                        if pred2 == gt or u_catch < p:
+                            rb_sweep[p]["corr"] += 1
                         else:
-                            s2r_rb["wrong"] += 1
+                            rb_sweep[p]["wrong"] += 1
             else:
                 pred1 = int(np.argmax(sc1))
                 s1r["corr" if pred1 == gt else "wrong"] += 1; s1r["turns"] += 2
                 s2r["corr" if pred1 == gt else "wrong"] += 1; s2r["turns"] += 2
-                # Read-back confirmation turn (+1 turn for multi-instance disambiguated goals)
-                s2r_rb["turns"] += 3
-                if pred1 == gt:
-                    s2r_rb["corr"] += 1
-                else:
-                    if rng.random() < 0.95:
-                        s2r_rb["corr"] += 1
+                u_catch = rng.random()
+                for p in rb_rates:
+                    rb_sweep[p]["turns"] += 3
+                    if pred1 == gt or u_catch < p:
+                        rb_sweep[p]["corr"] += 1
                     else:
-                        s2r_rb["wrong"] += 1
+                        rb_sweep[p]["wrong"] += 1
 
         entry = {
             "KAST-Full-1R": {"correct_pct": float(s1r["corr"]), "wrong_pct": float(s1r["wrong"]), "abort_pct": float(s1r["abort"]), "avg_turns": round(s1r["turns"] / 100.0, 2)},
             "KAST-Full-2R": {"correct_pct": float(s2r["corr"]), "wrong_pct": float(s2r["wrong"]), "abort_pct": float(s2r["abort"]), "avg_turns": round(s2r["turns"] / 100.0, 2)},
         }
         if reg == "S5_ASR_Cross_Target_15pct":
+            base_wrong = float(s2r["wrong"])
             entry["KAST-Full-2R+Readback"] = {
-                "correct_pct": float(s2r_rb["corr"]),
-                "wrong_pct": float(s2r_rb["wrong"]),
-                "abort_pct": float(s2r_rb["abort"]),
-                "avg_turns": round(s2r_rb["turns"] / 100.0, 2),
-                "delta_turns_vs_2R": round((s2r_rb["turns"] - s2r["turns"]) / 100.0, 2),
+                "correct_pct": float(rb_sweep[0.95]["corr"]),
+                "wrong_pct": float(rb_sweep[0.95]["wrong"]),
+                "abort_pct": float(rb_sweep[0.95]["abort"]),
+                "avg_turns": round(rb_sweep[0.95]["turns"] / 100.0, 2),
+                "delta_turns_vs_2R": round((rb_sweep[0.95]["turns"] - s2r["turns"]) / 100.0, 2),
+                "note": "Conditional simulation projection assuming user error-catch rate p_catch=95% (see readback_catch_rate_sensitivity_sweep); real human catch rate requires physical EXP-7 trials.",
+            }
+            entry["readback_catch_rate_sensitivity_sweep"] = {
+                f"p_catch_{int(round(p * 100))}pct": {
+                    "sim_correct_pct": float(rb_sweep[p]["corr"]),
+                    "sim_wrong_pct": float(rb_sweep[p]["wrong"]),
+                    "theoretical_expected_wrong_pct": round(base_wrong * (1.0 - p), 2),
+                    "avg_turns": round(rb_sweep[p]["turns"] / 100.0, 2),
+                }
+                for p in rb_rates
             }
         out[reg] = entry
+
+    # Deterministic 5-phrase negation & correction unit audit (100 trials per phrase)
+    neg_unit = {}
+    phrases = [
+        ("the bedroom door", "select_bedroom"),
+        ("not the bedroom door", "pause_dispatch"),
+        ("anything except the bedroom door", "pause_dispatch"),
+        ("I don't mean the bedroom door", "pause_dispatch"),
+        ("not the bedroom door, the study door", "select_study"),
+    ]
+    for phrase, expected in phrases:
+        sel_bed, sel_study, paused = 0, 0, 0
+        for _ in range(100):
+            sc0 = score_candidates({"cat": "door", "room": "", "attr": ""}, door_cands, rng)
+            sc1 = update_scores_with_reply(sc0, door_cands, phrase, rng)
+            H1, ds1, _ = eval_entropy_margin(sc1)
+            if H1 > TAU_H or ds1 < DELTA_AMB:
+                paused += 1
+            else:
+                pred = int(np.argmax(sc1))
+                if pred == 0: sel_bed += 1
+                elif pred == 1: sel_study += 1
+        neg_unit[phrase] = {
+            "expected": expected,
+            "selected_bedroom": sel_bed,
+            "selected_study": sel_study,
+            "paused_reprompt": paused,
+        }
+    out["negation_unit_audit_500"] = neg_unit
     return out
 
 
@@ -1426,9 +1580,13 @@ def main():
         print(f"  {pk:14s}: R1_unnec={pv['r1_qualified_unnec_ask_pct']:5.1f}% R2={pv['r2_underspec_acc_pct']:5.1f}% "
               f"R3={pv['r3_skewed_synonym_acc_pct']:5.1f}% | R4: Corr={pv['r4_correct_disp_pct']:5.1f}% Wrong={pv['r4_wrong_disp_pct']:4.1f}% "
               f"SafeAb={pv['r4_safe_abort_pct']:4.1f}% UnnecAb={pv['r4_unnec_abort_pct']:4.1f}% | R5_rej={pv['r5_low_conf_safe_reject_pct']:5.1f}% Turns={pv['avg_turns_500q']:.2f}")
-    print("=== EXP-4C-STRESS: 400-Query Short/Colloquial/Cross-Target Reply Stress ===")
+    print("=== EXP-4C-STRESS: 600-Query NL/Colloquial/ASR/Negation/Readback Reply Stress ===")
     for rk, rv in exp4c_stress.items():
-        print(f"  {rk:26s}: 1R={rv['KAST-Full-1R']} | 2R={rv['KAST-Full-2R']}")
+        if rk == "negation_unit_audit_500":
+            print(f"  {rk}: {rv}")
+        else:
+            extra = f" | 2R+RB={rv['KAST-Full-2R+Readback']}" if "KAST-Full-2R+Readback" in rv else ""
+            print(f"  {rk:30s}: 1R={rv['KAST-Full-1R']} | 2R={rv['KAST-Full-2R']}{extra}")
 
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json.dumps({
