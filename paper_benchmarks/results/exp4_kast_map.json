@@ -1,0 +1,388 @@
+{
+  "unified_params": {
+    "beta": 0.12,
+    "gamma_reply": 4.5,
+    "tau_H": 0.45,
+    "delta_amb": 0.1,
+    "tau_reject": 0.55,
+    "eps_cov_reg": 0.02,
+    "eps_geo_mahal": 3.0
+  },
+  "pillar_a": {
+    "Fixed-Dual-Stereo": {
+      "vlm_frames": 577.0,
+      "token_reduction_pct": 0.0,
+      "post_lc_err_cm": 19.43,
+      "map_mb": 19.72
+    },
+    "Fixed-Single-RGB": {
+      "vlm_frames": 288.5,
+      "token_reduction_pct": 50.0,
+      "post_lc_err_cm": 19.43,
+      "map_mb": 9.86
+    },
+    "KAST-Map": {
+      "vlm_frames": 61.5,
+      "token_reduction_pct": 89.3,
+      "vs_single_rgb_save_pct": 78.7,
+      "post_lc_err_cm": 3.2,
+      "cluster_f1_pct": 100.0,
+      "actual_graph_json_kb": 4.7,
+      "map_mb": 2.11
+    }
+  },
+  "pillar_b": {
+    "Blind-Argmax": {
+      "amb_n": 167,
+      "amb_door_n": 140,
+      "amb_table_n": 27,
+      "unamb_n": 188,
+      "unamb_unique_n": 119,
+      "unamb_qualified_n": 69,
+      "total_n": 355,
+      "ambiguous_acc_pct": 23.4,
+      "overall_acc_pct": 63.9,
+      "unnecessary_ask_pct": 0.0,
+      "avg_turns": 1.0
+    },
+    "Always-Ask": {
+      "amb_n": 167,
+      "amb_door_n": 140,
+      "amb_table_n": 27,
+      "unamb_n": 188,
+      "unamb_unique_n": 119,
+      "unamb_qualified_n": 69,
+      "total_n": 355,
+      "ambiguous_acc_pct": 98.8,
+      "overall_acc_pct": 99.4,
+      "unnecessary_ask_pct": 100.0,
+      "avg_turns": 2.0
+    },
+    "KAST-Entropy": {
+      "amb_n": 167,
+      "amb_door_n": 140,
+      "amb_table_n": 27,
+      "unamb_n": 188,
+      "unamb_unique_n": 119,
+      "unamb_qualified_n": 69,
+      "total_n": 355,
+      "ambiguous_acc_pct": 100.0,
+      "overall_acc_pct": 100.0,
+      "unnecessary_ask_pct": 0.0,
+      "avg_turns": 1.48
+    }
+  },
+  "pillar_c": {
+    "Capture-Pose": {
+      "total_queries": 355,
+      "returned_poses": 355,
+      "valid_poses": 208,
+      "no_feasible_pose_cnt": 0,
+      "no_feasible_pose_pct": 0.0,
+      "wall_backside_fail_pct": 0.0,
+      "valid_dock_rate_pct": 58.59,
+      "conditional_valid_pct": 58.59,
+      "dist_err_m": 0.619,
+      "ang_err_deg": 22.7
+    },
+    "Nearest-Centroid": {
+      "total_queries": 355,
+      "returned_poses": 355,
+      "valid_poses": 326,
+      "no_feasible_pose_cnt": 0,
+      "no_feasible_pose_pct": 0.0,
+      "wall_backside_fail_pct": 8.17,
+      "valid_dock_rate_pct": 91.83,
+      "conditional_valid_pct": 91.83,
+      "dist_err_m": 0.151,
+      "ang_err_deg": 1.0
+    },
+    "KAST-Docking": {
+      "total_queries": 355,
+      "returned_poses": 347,
+      "valid_poses": 347,
+      "no_feasible_pose_cnt": 8,
+      "no_feasible_pose_pct": 2.25,
+      "wall_backside_fail_pct": 0.0,
+      "valid_dock_rate_pct": 97.75,
+      "conditional_valid_pct": 100.0,
+      "dist_err_m": 0.055,
+      "ang_err_deg": 1.0
+    }
+  },
+  "exp4b_open_set_rejection": {
+    "default_tau_reject": 0.55,
+    "absent_unrelated_safe_reject_pct": 100.0,
+    "near_miss_distractor_safe_reject_pct": 96.0,
+    "near_miss_far_pct": 4.0,
+    "valid_in_map_frr_pct": 0.0,
+    "persistent_ambig_blind_wrong_dispatch_pct": 76.0,
+    "persistent_ambig_kast_safe_abort_pct": 100.0,
+    "roc_tau_sweep": {
+      "0.40": {
+        "frr_valid_pct": 0.0,
+        "far_unrelated_pct": 0.0,
+        "far_near_miss_pct": 90.0,
+        "far_all_absent_pct": 45.0,
+        "safe_reject_near_miss_pct": 10.0
+      },
+      "0.45": {
+        "frr_valid_pct": 0.0,
+        "far_unrelated_pct": 0.0,
+        "far_near_miss_pct": 54.0,
+        "far_all_absent_pct": 27.0,
+        "safe_reject_near_miss_pct": 46.0
+      },
+      "0.50": {
+        "frr_valid_pct": 0.0,
+        "far_unrelated_pct": 0.0,
+        "far_near_miss_pct": 20.0,
+        "far_all_absent_pct": 10.0,
+        "safe_reject_near_miss_pct": 80.0
+      },
+      "0.55": {
+        "frr_valid_pct": 0.0,
+        "far_unrelated_pct": 0.0,
+        "far_near_miss_pct": 4.0,
+        "far_all_absent_pct": 2.0,
+        "safe_reject_near_miss_pct": 96.0
+      },
+      "0.60": {
+        "frr_valid_pct": 0.0,
+        "far_unrelated_pct": 0.0,
+        "far_near_miss_pct": 0.0,
+        "far_all_absent_pct": 0.0,
+        "safe_reject_near_miss_pct": 100.0
+      },
+      "0.65": {
+        "frr_valid_pct": 1.0,
+        "far_unrelated_pct": 0.0,
+        "far_near_miss_pct": 0.0,
+        "far_all_absent_pct": 0.0,
+        "safe_reject_near_miss_pct": 100.0
+      },
+      "0.70": {
+        "frr_valid_pct": 4.0,
+        "far_unrelated_pct": 0.0,
+        "far_near_miss_pct": 0.0,
+        "far_all_absent_pct": 0.0,
+        "safe_reject_near_miss_pct": 100.0
+      },
+      "0.75": {
+        "frr_valid_pct": 13.0,
+        "far_unrelated_pct": 0.0,
+        "far_near_miss_pct": 0.0,
+        "far_all_absent_pct": 0.0,
+        "safe_reject_near_miss_pct": 100.0
+      }
+    }
+  },
+  "exp4c_hard_disambiguation": {
+    "r4_split": {
+      "clean_replies": 88,
+      "corrupted_replies": 12
+    },
+    "policies": {
+      "Blind-Argmax": {
+        "r1_qualified_unnec_ask_pct": 0.0,
+        "r2_underspec_acc_pct": 21.0,
+        "r3_skewed_synonym_acc_pct": 32.0,
+        "r4_correct_disp_pct": 28.0,
+        "r4_wrong_disp_pct": 72.0,
+        "r4_safe_abort_pct": 0.0,
+        "r4_unnec_abort_pct": 0.0,
+        "r4_total_abort_pct": 0.0,
+        "r4_task_comp_pct": 28.0,
+        "r5_low_conf_safe_reject_pct": 0.0,
+        "avg_turns_500q": 1.0
+      },
+      "Always-Ask": {
+        "r1_qualified_unnec_ask_pct": 100.0,
+        "r2_underspec_acc_pct": 98.0,
+        "r3_skewed_synonym_acc_pct": 97.0,
+        "r4_correct_disp_pct": 94.0,
+        "r4_wrong_disp_pct": 6.0,
+        "r4_safe_abort_pct": 0.0,
+        "r4_unnec_abort_pct": 0.0,
+        "r4_total_abort_pct": 0.0,
+        "r4_task_comp_pct": 94.0,
+        "r5_low_conf_safe_reject_pct": 100.0,
+        "avg_turns_500q": 2.0
+      },
+      "Ask-if-|C|>1": {
+        "r1_qualified_unnec_ask_pct": 100.0,
+        "r2_underspec_acc_pct": 98.0,
+        "r3_skewed_synonym_acc_pct": 97.0,
+        "r4_correct_disp_pct": 94.0,
+        "r4_wrong_disp_pct": 6.0,
+        "r4_safe_abort_pct": 0.0,
+        "r4_unnec_abort_pct": 0.0,
+        "r4_total_abort_pct": 0.0,
+        "r4_task_comp_pct": 94.0,
+        "r5_low_conf_safe_reject_pct": 0.0,
+        "avg_turns_500q": 1.8
+      },
+      "Margin-Only": {
+        "r1_qualified_unnec_ask_pct": 0.0,
+        "r2_underspec_acc_pct": 98.0,
+        "r3_skewed_synonym_acc_pct": 32.0,
+        "r4_correct_disp_pct": 94.0,
+        "r4_wrong_disp_pct": 6.0,
+        "r4_safe_abort_pct": 0.0,
+        "r4_unnec_abort_pct": 0.0,
+        "r4_total_abort_pct": 0.0,
+        "r4_task_comp_pct": 94.0,
+        "r5_low_conf_safe_reject_pct": 0.0,
+        "avg_turns_500q": 1.4
+      },
+      "Entropy-Only": {
+        "r1_qualified_unnec_ask_pct": 0.0,
+        "r2_underspec_acc_pct": 98.0,
+        "r3_skewed_synonym_acc_pct": 97.0,
+        "r4_correct_disp_pct": 94.0,
+        "r4_wrong_disp_pct": 6.0,
+        "r4_safe_abort_pct": 0.0,
+        "r4_unnec_abort_pct": 0.0,
+        "r4_total_abort_pct": 0.0,
+        "r4_task_comp_pct": 94.0,
+        "r5_low_conf_safe_reject_pct": 0.0,
+        "avg_turns_500q": 1.6
+      },
+      "KAST-Full-1R": {
+        "r1_qualified_unnec_ask_pct": 0.0,
+        "r2_underspec_acc_pct": 96.0,
+        "r3_skewed_synonym_acc_pct": 96.0,
+        "r4_correct_disp_pct": 88.0,
+        "r4_wrong_disp_pct": 0.0,
+        "r4_safe_abort_pct": 12.0,
+        "r4_unnec_abort_pct": 0.0,
+        "r4_total_abort_pct": 12.0,
+        "r4_task_comp_pct": 88.0,
+        "r5_low_conf_safe_reject_pct": 100.0,
+        "avg_turns_500q": 1.6
+      },
+      "KAST-Full-2R": {
+        "r1_qualified_unnec_ask_pct": 0.0,
+        "r2_underspec_acc_pct": 99.0,
+        "r3_skewed_synonym_acc_pct": 100.0,
+        "r4_correct_disp_pct": 98.0,
+        "r4_wrong_disp_pct": 0.0,
+        "r4_safe_abort_pct": 2.0,
+        "r4_unnec_abort_pct": 0.0,
+        "r4_total_abort_pct": 2.0,
+        "r4_task_comp_pct": 98.0,
+        "r5_low_conf_safe_reject_pct": 100.0,
+        "avg_turns_500q": 1.64
+      }
+    }
+  },
+  "exp4c_reply_stress": {
+    "S1_Short_Room_Only": {
+      "KAST-Full-1R": {
+        "correct_pct": 100.0,
+        "wrong_pct": 0.0,
+        "abort_pct": 0.0
+      },
+      "KAST-Full-2R": {
+        "correct_pct": 100.0,
+        "wrong_pct": 0.0,
+        "abort_pct": 0.0
+      }
+    },
+    "S2_Colloquial_Synonym": {
+      "KAST-Full-1R": {
+        "correct_pct": 26.0,
+        "wrong_pct": 0.0,
+        "abort_pct": 74.0
+      },
+      "KAST-Full-2R": {
+        "correct_pct": 100.0,
+        "wrong_pct": 0.0,
+        "abort_pct": 0.0
+      }
+    },
+    "S3_ASR_Room_Garble_15pct": {
+      "KAST-Full-1R": {
+        "correct_pct": 88.0,
+        "wrong_pct": 0.0,
+        "abort_pct": 12.0
+      },
+      "KAST-Full-2R": {
+        "correct_pct": 95.0,
+        "wrong_pct": 0.0,
+        "abort_pct": 5.0
+      }
+    },
+    "S4_ASR_Cross_Target_15pct": {
+      "KAST-Full-1R": {
+        "correct_pct": 84.0,
+        "wrong_pct": 13.0,
+        "abort_pct": 3.0
+      },
+      "KAST-Full-2R": {
+        "correct_pct": 86.0,
+        "wrong_pct": 13.0,
+        "abort_pct": 1.0
+      }
+    }
+  },
+  "sample_scenario": {
+    "target_cat": "whiteboard",
+    "target_room": "study",
+    "target_pos": [
+      6.16,
+      2.4
+    ],
+    "robot_start": [
+      5.2,
+      5.0
+    ],
+    "hovsg_wall_fail_pose": [
+      5.67,
+      3.28
+    ],
+    "kast_valid_dock_pose": [
+      6.97,
+      2.52,
+      -3.01
+    ],
+    "capture_pose": [
+      7.48,
+      2.5
+    ],
+    "doors": [
+      {
+        "room": "bedroom",
+        "attr": "white wooden door",
+        "pos": [
+          2.88,
+          4.18
+        ]
+      },
+      {
+        "room": "study",
+        "attr": "glass panel door",
+        "pos": [
+          8.88,
+          4.18
+        ]
+      },
+      {
+        "room": "entrance",
+        "attr": "dark security front door",
+        "pos": [
+          0.28,
+          5.0
+        ]
+      },
+      {
+        "room": "balcony",
+        "attr": "sliding glass balcony door",
+        "pos": [
+          11.72,
+          7.6
+        ]
+      }
+    ]
+  }
+}
