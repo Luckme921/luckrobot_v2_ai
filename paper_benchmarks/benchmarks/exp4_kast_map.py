@@ -27,6 +27,7 @@ Fixes ALL scientific & code-consistency critiques:
 import heapq
 import json
 import math
+import re
 from pathlib import Path
 import numpy as np
 
@@ -331,18 +332,42 @@ SYNONYM_GROUPS = {
     "front": {"front", "entrance", "entry", "main", "security", "foyer"},
     "dark": {"dark", "black", "charcoal", "bronze", "steel", "heavy"},
     "white": {"white", "beige", "silver", "ceramic", "light"},
-    "coffee": {"coffee", "low", "oval", "living_room"},
+    "coffee": {"coffee", "low", "oval", "living"},
     "dining": {"dining", "round", "rectangular", "bistro", "kitchen"},
 }
 
+REPLY_STOPWORDS = {
+    "the", "a", "an", "i", "mean", "meant", "go", "to", "one", "in", "by", "near",
+    "please", "yes", "yeah", "it", "is", "its", "that", "this", "my", "our",
+    "take", "me", "navigate", "want", "need", "ok", "okay", "uh", "um", "for", "of",
+}
 
-def token_cosine_sim(text_a: str, text_b: str) -> float:
-    """Deterministic lexical + synonym-expanded cosine similarity in [0, 1]."""
-    ta = set(text_a.lower().replace("_", " ").split())
-    tb = set(text_b.lower().replace("_", " ").split())
+COLLOQUIAL_CANON = {
+    "patio": "balcony",
+    "terrace": "balcony",
+    "foyer": "entrance",
+    "entry": "entrance",
+    "wood": "wooden",
+}
+
+
+def normalize_tokens(text: str, strip_stopwords: bool = False, exclude_words: set = None) -> list:
+    """Case-fold, strip punctuation, normalize underscores, and optionally filter filler/category stopwords."""
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", text.lower().replace("_", " "))
+    toks = [t for t in cleaned.split() if t]
+    if strip_stopwords:
+        excl = exclude_words or set()
+        toks = [t for t in toks if t not in REPLY_STOPWORDS and t not in excl]
+    return toks
+
+
+def token_cosine_sim(text_a: str, text_b: str, strip_stopwords: bool = False, exclude_words: set = None) -> float:
+    """Deterministic normalized lexical + synonym-expanded cosine similarity in [0, 1]."""
+    ta = set(normalize_tokens(text_a, strip_stopwords=strip_stopwords, exclude_words=exclude_words))
+    tb = set(normalize_tokens(text_b, strip_stopwords=strip_stopwords, exclude_words=exclude_words))
     if not ta or not tb:
         return 0.0
-    # Expand each token set with soft synonym stems (weight 0.45 for synonyms, 1.0 for exact tokens)
+    # Expand each token set with soft synonym stems (weight 0.55 for synonyms, 1.0 for exact tokens)
     va, vb = {}, {}
     for t in ta:
         va[t] = 1.0
@@ -397,19 +422,38 @@ def eval_entropy_margin(scores: np.ndarray, beta: float = BETA_TEMP):
     return H, float(ss[0] - ss[1]), pr
 
 
+def extract_reply_slots(reply_text: str, cands: list):
+    """
+    Normalize punctuation/casing/stopwords and extract independent room and attribute cue slots
+    (excluding shared category nouns such as 'door'/'table' so sentences like 'I mean the bedroom door.'
+    cleanly resolve the room slot without dilution or cross-candidate category bleed).
+    """
+    shared_cats = {c["cat"].lower() for c in cands}
+    raw_toks = normalize_tokens(reply_text, strip_stopwords=True, exclude_words=shared_cats)
+    canon_toks = [COLLOQUIAL_CANON.get(t, t) for t in raw_toks]
+    known_room_toks = set()
+    for c in cands:
+        known_room_toks.update(normalize_tokens(c["room"]))
+    room_toks = [t for t in canon_toks if t in known_room_toks]
+    attr_toks = [t for t in canon_toks if t not in known_room_toks]
+    return " ".join(room_toks), " ".join(attr_toks), " ".join(canon_toks), shared_cats
+
+
 def update_scores_with_reply(scores: np.ndarray, cands: list, reply_text: str, rng,
                              beta: float = BETA_TEMP, gamma: float = GAMMA_REPLY) -> np.ndarray:
     """
-    Exact Paper Eq. (8) log-likelihood additive score update with slot-aware similarity:
+    Exact Paper Eq. (8) log-likelihood additive score update with normalized slot-extracted similarity:
       s'_m = s_m + beta * gamma * sim_slot(u_reply, room_m, attrs_m)
-    Taking max over (room_m, attrs_m, room_m (+) attrs_m) prevents natural short room-only
-    replies (e.g., "Bedroom.") from being artificially diluted by long multi-word attribute strings.
+    Independently extracts room and attribute slots after punctuation/case/stopword/synonym normalization
+    so natural phrasings ("bedroom.", "the bedroom door", "I mean the bedroom door.") resolve cleanly.
     """
+    room_slot, attr_slot, all_slot, shared_cats = extract_reply_slots(reply_text, cands)
     sims = []
     for c in cands:
-        s_room = token_cosine_sim(reply_text, c["room"])
-        s_attr = token_cosine_sim(reply_text, c["attr"])
-        s_both = token_cosine_sim(reply_text, f"{c['room']} {c['attr']}")
+        s_room = token_cosine_sim(room_slot, c["room"]) if room_slot else 0.0
+        s_attr = token_cosine_sim(attr_slot, c["attr"], strip_stopwords=True, exclude_words=shared_cats) if attr_slot else 0.0
+        s_both = token_cosine_sim(all_slot, f"{c['room']} {c['attr']}", strip_stopwords=True, exclude_words=shared_cats) if all_slot else 0.0
+        # When an explicit room slot is present, prioritize room match & full match; otherwise use attribute/synonym match
         sim = max(s_room, s_attr, s_both)
         sims.append(float(np.clip(sim + rng.normal(0.0, 0.015), 0.0, 1.0)))
     return scores + (beta * gamma) * np.array(sims, dtype=np.float64)
@@ -933,11 +977,17 @@ def run_exp4b_open_set_rejection(seed: int = 4999):
 
 def run_exp4c_reply_stress(seed: int = 4950):
     """
-    EXP-4C-Stress (400 paired queries, 100 per realistic reply/ASR stress condition):
-      S1_Short_Room_Only:       User gives a terse 1-word room reply ("bedroom", "study", ...)
-      S2_Colloquial_Synonym:    User gives a short colloquial/synonym cue ("wood", "front", "patio", "frosted")
-      S3_ASR_Room_Garble:       15% ASR drops room word leaving generic/ambiguous phrase; 85% clean short room
-      S4_ASR_Cross_Target_15pct: 15% ASR mishears the user's reply as a DIFFERENT valid door (irreducible error bound!)
+    EXP-4C-Stress (500 paired queries, 100 per realistic reply/ASR stress condition + spoken read-back gate):
+      S1_Short_Room_Only:           User gives terse 1-word room reply ("bedroom", "study", ...)
+      S2_Natural_Language_Sentence: Full natural phrasing w/ punctuation & stopwords
+                                    ("bedroom.", "the bedroom", "the bedroom door", "I mean the bedroom door.",
+                                     "Take me to the <room> door, please!")
+      S3_Colloquial_NoRoomHint:     Colloquial/synonym cue ONLY in BOTH rounds ("wood", "front", "patio", "panel")
+                                    without artificially injecting canonical room names in Round 2!
+      S4_ASR_Room_Garble_15pct:     15% ASR drops room word leaving generic/ambiguous phrase; 85% natural reply
+      S5_ASR_Cross_Target_15pct:    15% ASR mishears reply as a DIFFERENT valid door — evaluated WITHOUT and WITH
+                                    spoken goal read-back confirmation (95% user catch rate on wrong read-back)
+                                    quantifying both wrong-dispatch reduction and extra turn cost (+delta turns)!
     """
     rng = np.random.default_rng(seed)
     door_cands = [
@@ -948,16 +998,30 @@ def run_exp4c_reply_stress(seed: int = 4950):
     ]
     colloq_map = {
         0: ["wooden", "wood", "white wooden"],
-        1: ["study", "panel", "glass panel"],
-        2: ["front", "main", "security"],
-        3: ["patio", "sliding", "terrace"],
+        1: ["panel", "glass panel", "frosted glass panel"],
+        2: ["front", "main", "security", "dark security"],
+        3: ["patio", "sliding", "terrace", "sliding glass"],
     }
-    regimes = ("S1_Short_Room_Only", "S2_Colloquial_Synonym", "S3_ASR_Room_Garble_15pct", "S4_ASR_Cross_Target_15pct")
+    nl_templates = [
+        "{room}.",
+        "the {room}",
+        "the {room} door",
+        "I mean the {room} door.",
+        "Take me to the {room} door, please!",
+    ]
+    regimes = (
+        "S1_Short_Room_Only",
+        "S2_Natural_Language_Sentence",
+        "S3_Colloquial_NoRoomHint",
+        "S4_ASR_Room_Garble_15pct",
+        "S5_ASR_Cross_Target_15pct",
+    )
     out = {}
     for reg in regimes:
-        s1r = {"corr": 0, "wrong": 0, "abort": 0}
-        s2r = {"corr": 0, "wrong": 0, "abort": 0}
-        for _ in range(100):
+        s1r = {"corr": 0, "wrong": 0, "abort": 0, "turns": 0}
+        s2r = {"corr": 0, "wrong": 0, "abort": 0, "turns": 0}
+        s2r_rb = {"corr": 0, "wrong": 0, "abort": 0, "turns": 0}
+        for qi in range(100):
             gt = int(rng.integers(0, 4))
             t_ent = door_cands[gt]
             sc = score_candidates({"cat": "door", "room": "", "attr": ""}, door_cands, rng)
@@ -965,41 +1029,75 @@ def run_exp4c_reply_stress(seed: int = 4950):
             def make_reply(is_r2: bool):
                 if reg == "S1_Short_Room_Only":
                     return t_ent["room"]
-                elif reg == "S2_Colloquial_Synonym":
-                    return rng.choice(colloq_map[gt]) if not is_r2 else f"{t_ent['room']} {rng.choice(colloq_map[gt])}"
-                elif reg == "S3_ASR_Room_Garble_15pct":
+                elif reg == "S2_Natural_Language_Sentence":
+                    tmpl = nl_templates[qi % len(nl_templates)]
+                    return tmpl.format(room=t_ent["room"])
+                elif reg == "S3_Colloquial_NoRoomHint":
+                    # Strict honest test: Round 2 repeats a colloquial attribute WITHOUT injecting canonical room name!
+                    return str(rng.choice(colloq_map[gt]))
+                elif reg == "S4_ASR_Room_Garble_15pct":
                     if rng.random() < 0.15:
-                        return rng.choice(["the door", "over there", "that door"])
-                    return t_ent["room"] if not is_r2 else f"{t_ent['room']} {t_ent['attr']}"
-                else:  # S4_ASR_Cross_Target_15pct
+                        return str(rng.choice(["the door", "over there", "that door", "near the corner"]))
+                    tmpl = nl_templates[qi % len(nl_templates)]
+                    return tmpl.format(room=t_ent["room"])
+                else:  # S5_ASR_Cross_Target_15pct
                     if rng.random() < 0.15:
                         wrong_id = int(rng.choice([i for i in range(4) if i != gt]))
                         w_ent = door_cands[wrong_id]
-                        return f"{w_ent['room']} {w_ent['attr']}"
-                    return t_ent["room"]
+                        return f"I mean the {w_ent['room']} door."
+                    return f"the {t_ent['room']} door"
 
             r1 = make_reply(False)
             sc1 = update_scores_with_reply(sc, door_cands, r1, rng)
             H1, ds1, _ = eval_entropy_margin(sc1)
             if H1 > TAU_H or ds1 < DELTA_AMB:
                 s1r["abort"] += 1
+                s1r["turns"] += 2
                 r2 = make_reply(True)
                 sc2 = update_scores_with_reply(sc1, door_cands, r2, rng)
                 H2, ds2, _ = eval_entropy_margin(sc2)
                 if H2 > TAU_H or ds2 < DELTA_AMB:
-                    s2r["abort"] += 1
+                    s2r["abort"] += 1; s2r["turns"] += 3
+                    s2r_rb["abort"] += 1; s2r_rb["turns"] += 3
                 else:
                     pred2 = int(np.argmax(sc2))
-                    s2r["corr" if pred2 == gt else "wrong"] += 1
+                    s2r["corr" if pred2 == gt else "wrong"] += 1; s2r["turns"] += 3
+                    # Read-back confirmation turn (+1 turn; user catches wrong target 95% of time & corrects)
+                    s2r_rb["turns"] += 4
+                    if pred2 == gt:
+                        s2r_rb["corr"] += 1
+                    else:
+                        if rng.random() < 0.95:
+                            s2r_rb["corr"] += 1  # user hears wrong read-back ("No, bedroom door") -> corrected!
+                        else:
+                            s2r_rb["wrong"] += 1
             else:
                 pred1 = int(np.argmax(sc1))
-                s1r["corr" if pred1 == gt else "wrong"] += 1
-                s2r["corr" if pred1 == gt else "wrong"] += 1
+                s1r["corr" if pred1 == gt else "wrong"] += 1; s1r["turns"] += 2
+                s2r["corr" if pred1 == gt else "wrong"] += 1; s2r["turns"] += 2
+                # Read-back confirmation turn (+1 turn for multi-instance disambiguated goals)
+                s2r_rb["turns"] += 3
+                if pred1 == gt:
+                    s2r_rb["corr"] += 1
+                else:
+                    if rng.random() < 0.95:
+                        s2r_rb["corr"] += 1
+                    else:
+                        s2r_rb["wrong"] += 1
 
-        out[reg] = {
-            "KAST-Full-1R": {"correct_pct": float(s1r["corr"]), "wrong_pct": float(s1r["wrong"]), "abort_pct": float(s1r["abort"])},
-            "KAST-Full-2R": {"correct_pct": float(s2r["corr"]), "wrong_pct": float(s2r["wrong"]), "abort_pct": float(s2r["abort"])},
+        entry = {
+            "KAST-Full-1R": {"correct_pct": float(s1r["corr"]), "wrong_pct": float(s1r["wrong"]), "abort_pct": float(s1r["abort"]), "avg_turns": round(s1r["turns"] / 100.0, 2)},
+            "KAST-Full-2R": {"correct_pct": float(s2r["corr"]), "wrong_pct": float(s2r["wrong"]), "abort_pct": float(s2r["abort"]), "avg_turns": round(s2r["turns"] / 100.0, 2)},
         }
+        if reg == "S5_ASR_Cross_Target_15pct":
+            entry["KAST-Full-2R+Readback"] = {
+                "correct_pct": float(s2r_rb["corr"]),
+                "wrong_pct": float(s2r_rb["wrong"]),
+                "abort_pct": float(s2r_rb["abort"]),
+                "avg_turns": round(s2r_rb["turns"] / 100.0, 2),
+                "delta_turns_vs_2R": round((s2r_rb["turns"] - s2r["turns"]) / 100.0, 2),
+            }
+        out[reg] = entry
     return out
 
 

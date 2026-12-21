@@ -1,5 +1,5 @@
 """
-Cross-platform table verifier for LuckRobot v1.2-paper reproducibility package.
+Cross-platform table verifier for LuckRobot v1.3-paper reproducibility package.
 Reads EXP-1..EXP-7 JSON artifacts directly (no hardcoded absolute paths) and prints
 every quantitative metric reported in Tables 4-13 of the Autonomous Robots manuscript.
 """
@@ -61,12 +61,13 @@ def main():
         for k, v in d2["exp2b_reassoc_stress"].items():
             print(f"    {k:22s}: MatchAcc={v['room_match_acc_pct']:5.1f}% | DupColl={v['dup_collision_rate_pct']:4.1f}% | FalseCovLeak={v['false_covered_leak_pct']:5.1f}%")
 
-    print("\n=== TABLE 7 (EXP-3 VP-DBSF at tau=0, 150, 250 ms) ===")
+    print("\n=== TABLE 7 (EXP-3 VP-DBSF at tau=0, 150, 250 ms; Exact Zero-Delay Queue + Mean/Worst Clr) ===")
     for k in ["PP", "RPP", "DWB", "Ours-NoDelay", "Ours-NoCBF", "Ours-TOPP-CBF"]:
         r0, r150, r250 = d3[k]["0"], d3[k]["150"], d3[k]["250"]
         print(f"  {k:15s} | 0ms: {r0['cte_p50_cm']:5.2f}cm {r0['collision_free_pct']:5.1f}% {r0['mean_vel']:.2f}m/s | "
               f"150ms: {r150['cte_p50_cm']:5.2f}cm {r150['collision_free_pct']:5.1f}% {r150['mean_vel']:.2f}m/s | "
-              f"250ms: {r250['cte_p50_cm']:5.2f}cm {r250['collision_free_pct']:5.1f}% {r250['mean_vel']:.2f}m/s")
+              f"250ms: {r250['cte_p50_cm']:5.2f}cm {r250['collision_free_pct']:5.1f}% {r250['mean_vel']:.2f}m/s "
+              f"(Clr250 mean={r250.get('mean_min_clear_cm', r250['min_clear_cm']):.2f}/worst={r250.get('worst_min_clear_cm', 0.0):.2f}cm)")
 
     print("\n=== TABLES 8 & 9 (EXP-4 / 4B / 4C / 4C-Stress KAST-Map) ===")
     pa = d4["pillar_a"]["KAST-Map"]
@@ -90,11 +91,15 @@ def main():
               f"R3={v['r3_skewed_synonym_acc_pct']:5.1f}% | R4 C/W/SA/UA={v['r4_correct_disp_pct']:4.1f}/{v['r4_wrong_disp_pct']:4.1f}/{v['r4_safe_abort_pct']:4.1f}/{v['r4_unnec_abort_pct']:4.1f}% | "
               f"R5={v['r5_low_conf_safe_reject_pct']:5.1f}% | Turns={v['avg_turns_500q']:.2f}")
     if "exp4c_reply_stress" in d4:
-        print("  EXP-4C-Stress (400 Realistic Reply-Stress Queries):")
+        print("  EXP-4C-Stress (500 Realistic Natural-Language / Colloquial / ASR / Read-Back Queries):")
         for reg, vv in d4["exp4c_reply_stress"].items():
             r1, r2 = vv["KAST-Full-1R"], vv["KAST-Full-2R"]
-            print(f"    {reg:28s} | 1R C/W/A={r1['correct_pct']:5.1f}/{r1['wrong_pct']:4.1f}/{r1['abort_pct']:4.1f}% | "
-                  f"2R C/W/A={r2['correct_pct']:5.1f}/{r2['wrong_pct']:4.1f}/{r2['abort_pct']:4.1f}%")
+            rb_str = ""
+            if "KAST-Full-2R+Readback" in vv:
+                rb = vv["KAST-Full-2R+Readback"]
+                rb_str = f" | 2R+RB C/W/A={rb['correct_pct']:5.1f}/{rb['wrong_pct']:4.1f}/{rb['abort_pct']:4.1f}% (T={rb['avg_turns']:.2f})"
+            print(f"    {reg:30s} | 1R C/W/A={r1['correct_pct']:5.1f}/{r1['wrong_pct']:4.1f}/{r1['abort_pct']:4.1f}% | "
+                  f"2R C/W/A={r2['correct_pct']:5.1f}/{r2['wrong_pct']:4.1f}/{r2['abort_pct']:4.1f}%{rb_str}")
 
     print("\n=== TABLE 10 (EXP-5 Cerebrum ToolBatch + Streaming TTS) ===")
     for k, v in d5["tool_batch"].items():
@@ -128,6 +133,13 @@ def main():
             print(f"    {sk:25s} | d_req={sv['d_sense_stat_250ms_m']:.3f}m | CF/M={o250['safe_pct']:.0f}/{o250['margin_ok_pct']:.0f}% | "
                   f"w250={o250['worst_clr_cm']:+5.2f}cm | H1-H3={o250['h1_h2_h3_met']} | sp250={o250['mean_v']/r250['mean_v']:.2f}x")
 
+    if d7 and "full_16bag_closed_loop_navigation_campaign" in d7:
+        c16 = d7["full_16bag_closed_loop_navigation_campaign"]
+        print("\n=== FULL 16-BAG CLOSED-LOOP PHYSICAL NAVIGATION CAMPAIGN (Table 13 / Sec. 6.8) ===")
+        print(f"  {c16['total_bags']} bags | {c16['total_duration_s']:.1f} s ({c16['total_duration_s']/3600:.2f} h) | "
+              f"path={c16['total_wheel_path_m']:.2f} m | plans={c16['total_global_plans']} | "
+              f"cam={c16['total_camera_safety_frames']} (>0.35s: {c16['total_camera_gaps_gt_350ms']}, {c16['camera_continuity_pct']}%, 0-drop bags={c16['zero_drop_bags_ratio']}) | "
+              f"tegra={c16['total_tegrastats_s']} s (CPU p50={c16['cpu_p50_range_pct']}%, peak={c16['cpu_peak_pct']}%) | ekf_stalls={c16['total_ekf_stalls_ge_1s']}")
     if d7 and "physical_braking_16bag_audit" in d7:
         br = d7["physical_braking_16bag_audit"]
         print("\n=== PHYSICAL 16-BAG BRAKING AUDIT (Suite 9 / Table 2) ===")
