@@ -307,51 +307,124 @@
     },
     "S3_Colloquial_NoRoomHint": {
       "KAST-Full-1R": {
-        "correct_pct": 67.0,
+        "correct_pct": 77.0,
         "wrong_pct": 0.0,
-        "abort_pct": 33.0,
+        "abort_pct": 23.0,
         "avg_turns": 2.0
       },
       "KAST-Full-2R": {
         "correct_pct": 99.0,
         "wrong_pct": 0.0,
         "abort_pct": 1.0,
-        "avg_turns": 2.33
+        "avg_turns": 2.23
       }
     },
     "S4_ASR_Room_Garble_15pct": {
       "KAST-Full-1R": {
-        "correct_pct": 87.0,
+        "correct_pct": 83.0,
         "wrong_pct": 0.0,
-        "abort_pct": 13.0,
+        "abort_pct": 17.0,
         "avg_turns": 2.0
       },
       "KAST-Full-2R": {
         "correct_pct": 98.0,
         "wrong_pct": 0.0,
         "abort_pct": 2.0,
-        "avg_turns": 2.13
+        "avg_turns": 2.17
       }
     },
     "S5_ASR_Cross_Target_15pct": {
       "KAST-Full-1R": {
-        "correct_pct": 87.0,
-        "wrong_pct": 13.0,
+        "correct_pct": 88.0,
+        "wrong_pct": 12.0,
         "abort_pct": 0.0,
         "avg_turns": 2.0
       },
       "KAST-Full-2R": {
-        "correct_pct": 87.0,
-        "wrong_pct": 13.0,
+        "correct_pct": 88.0,
+        "wrong_pct": 12.0,
         "abort_pct": 0.0,
         "avg_turns": 2.0
       },
       "KAST-Full-2R+Readback": {
-        "correct_pct": 99.0,
-        "wrong_pct": 1.0,
+        "correct_pct": 100.0,
+        "wrong_pct": 0.0,
         "abort_pct": 0.0,
         "avg_turns": 3.0,
-        "delta_turns_vs_2R": 1.0
+        "delta_turns_vs_2R": 1.0,
+        "note": "Conditional simulation projection assuming user error-catch rate p_catch=95% (see readback_catch_rate_sensitivity_sweep); real human catch rate requires physical EXP-7 trials."
+      },
+      "readback_catch_rate_sensitivity_sweep": {
+        "p_catch_0pct": {
+          "sim_correct_pct": 88.0,
+          "sim_wrong_pct": 12.0,
+          "theoretical_expected_wrong_pct": 12.0,
+          "avg_turns": 3.0
+        },
+        "p_catch_50pct": {
+          "sim_correct_pct": 91.0,
+          "sim_wrong_pct": 9.0,
+          "theoretical_expected_wrong_pct": 6.0,
+          "avg_turns": 3.0
+        },
+        "p_catch_80pct": {
+          "sim_correct_pct": 96.0,
+          "sim_wrong_pct": 4.0,
+          "theoretical_expected_wrong_pct": 2.4,
+          "avg_turns": 3.0
+        },
+        "p_catch_95pct": {
+          "sim_correct_pct": 100.0,
+          "sim_wrong_pct": 0.0,
+          "theoretical_expected_wrong_pct": 0.6,
+          "avg_turns": 3.0
+        }
+      }
+    },
+    "S6_Negation_And_Correction": {
+      "KAST-Full-1R": {
+        "correct_pct": 50.0,
+        "wrong_pct": 0.0,
+        "abort_pct": 50.0,
+        "avg_turns": 2.0
+      },
+      "KAST-Full-2R": {
+        "correct_pct": 100.0,
+        "wrong_pct": 0.0,
+        "abort_pct": 0.0,
+        "avg_turns": 2.5
+      }
+    },
+    "negation_unit_audit_500": {
+      "the bedroom door": {
+        "expected": "select_bedroom",
+        "selected_bedroom": 100,
+        "selected_study": 0,
+        "paused_reprompt": 0
+      },
+      "not the bedroom door": {
+        "expected": "pause_dispatch",
+        "selected_bedroom": 0,
+        "selected_study": 0,
+        "paused_reprompt": 100
+      },
+      "anything except the bedroom door": {
+        "expected": "pause_dispatch",
+        "selected_bedroom": 0,
+        "selected_study": 0,
+        "paused_reprompt": 100
+      },
+      "I don't mean the bedroom door": {
+        "expected": "pause_dispatch",
+        "selected_bedroom": 0,
+        "selected_study": 0,
+        "paused_reprompt": 100
+      },
+      "not the bedroom door, the study door": {
+        "expected": "select_study",
+        "selected_bedroom": 0,
+        "selected_study": 100,
+        "paused_reprompt": 0
       }
     }
   },

@@ -1007,15 +1007,29 @@
     }
   },
   "full_16bag_closed_loop_navigation_campaign": {
+    "data_provenance": "100% live onboard ROS 2 rosbag2 (.db3) and 1 Hz tegrastats recordings captured directly on the physical 9.5 kg Jetson Orin Nano Super LuckRobot V2 chassis during real indoor closed-loop navigation (zero simulated traces).",
     "total_bags": 16,
     "total_duration_s": 6590.6,
     "total_moving_s": 3258.0,
     "total_wheel_path_m": 530.52,
     "total_global_plans": 2570,
+    "total_closed_loop_episodes": 203,
+    "total_closed_loop_episodes_reached": 177,
+    "all16_episode_reach_rate_pct": 87.2,
+    "oct24_25_14bag_episodes_reached_total": [
+      154,
+      167
+    ],
+    "oct24_25_14bag_reach_rate_pct": 92.2,
+    "all16_episode_cte_p90_median_cm": 3.17,
     "total_camera_safety_frames": 98416,
+    "total_camera_adjacent_intervals": 98400,
+    "camera_compliant_intervals_le_350ms": 98398,
     "total_camera_gaps_gt_350ms": 2,
     "zero_drop_bags_ratio": "15/16",
-    "camera_continuity_pct": 99.998,
+    "camera_interframe_compliance_pct": 99.99797,
+    "camera_active_motion_gaps_gt_350ms": 0,
+    "camera_active_motion_max_gap_s": 0.188,
     "total_tegrastats_s": 6487,
     "cpu_p50_range_pct": [
       72.5,
@@ -1031,11 +1045,53 @@
       3173
     ],
     "total_ekf_stalls_ge_1s": 1,
-    "total_cm_edits_vs_active_nav": [
-      8214,
-      49441
+    "cm_unified_definition": "Timestamp-paired /cmd_vel -> /cmd_vel_safe within 80 ms with |dv|>1e-4 m/s or |dw|>1e-4 rad/s (identical to analyze_custom_nav_bag.py).",
+    "cm_unified_all16_changed_total": [
+      33858,
+      101501
     ],
-    "candid_anomaly_note": "Bag custom_nav_20261024_223400.tar.gz recorded a single transient 99.5% 6-core CPU spike coinciding with 1 EKF pause (>=1 s) and 2 camera-safety gaps (max 8.25 s); all other 15/16 bags (92,555 frames, 495.9 m, 6,189.2 s) sustained 0 EKF stalls and 0 camera gaps >0.35 s (max 0.13-0.19 s).",
+    "cm_unified_all16_pct": 33.4,
+    "cm_unified_oct25_4bag_changed_total": [
+      9566,
+      24303
+    ],
+    "cm_unified_oct25_4bag_pct": 39.4,
+    "anomaly_forensics_223400": {
+      "bag": "custom_nav_20261024_223400.tar.gz",
+      "gaps_gt_350ms": [
+        {
+          "gap_s": 8.247,
+          "rel_start_s": 9.434,
+          "rel_end_s": 17.681,
+          "max_abs_vx_ms": 0.0003
+        },
+        {
+          "gap_s": 0.424,
+          "rel_start_s": 20.109,
+          "rel_end_s": 20.532,
+          "max_abs_vx_ms": 0.0002
+        }
+      ],
+      "first_plan_rel_s": 31.744,
+      "first_cmd_vel_rel_s": 31.797,
+      "first_robot_motion_rel_s": 32.154,
+      "robot_displacement_during_gaps_m": 0.0,
+      "cmd_vel_msgs_during_gaps": 0,
+      "post_motion_camera_frames": 5515,
+      "post_motion_gaps_gt_350ms": 0,
+      "post_motion_max_gap_s": 0.131,
+      "freshness_guard_status_excerpts": [
+        "t_rel=17.581s: map_tf: missing",
+        "t_rel=17.828s: recovering: waiting for continuous fresh data",
+        "t_rel=18.378s: command: waiting for fresh input",
+        "t_rel=19.428s: command: waiting for fresh input",
+        "t_rel=20.087s: camera: age=0.357 silence=0.078",
+        "t_rel=20.135s: recovering: waiting for continuous fresh data",
+        "t_rel=20.205s: odom_tf: age=0.342 silence=0.103",
+        "t_rel=20.315s: camera: age=0.382 silence=0.067"
+      ],
+      "conclusion": "Both >0.35 s intervals (8.247 s and 0.424 s) and the 4.974 s EKF pause occurred strictly during stationary cold-start bringup (t_rel=9.43-20.53 s), >11 s before the first navigation goal (31.74 s) or first motion (32.15 s), with 0.000 m displacement and live /motion_freshness_guard gating; after motion began, all 5,515 frames had 0 gaps >0.35 s (max 0.131 s) and all 15/15 closed-loop episodes succeeded."
+    },
     "per_bag": [
       {
         "bag": "custom_nav_20261023_155014.tar.gz",
@@ -1054,10 +1110,16 @@
         "max_vx_ms": 0.168,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 7559,
+        "cam_adjacent_intervals": 7558,
         "cam_max_gap_s": 0.139,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 3936,
-        "cm_edits": 477
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.139,
+        "cm_paired_changed": 1761,
+        "cm_paired_total": 6706,
+        "episodes_total": 19,
+        "episodes_reached": 8,
+        "ep_cte_p90_median_cm": 1.55
       },
       {
         "bag": "custom_nav_20261023_164818.tar.gz",
@@ -1076,10 +1138,16 @@
         "max_vx_ms": 0.181,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 10375,
+        "cam_adjacent_intervals": 10374,
         "cam_max_gap_s": 0.152,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 4181,
-        "cm_edits": 533
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.137,
+        "cm_paired_changed": 2486,
+        "cm_paired_total": 8707,
+        "episodes_total": 17,
+        "episodes_reached": 15,
+        "ep_cte_p90_median_cm": 2.94
       },
       {
         "bag": "custom_nav_20261024_170030.tar.gz",
@@ -1098,10 +1166,16 @@
         "max_vx_ms": 0.163,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 5278,
+        "cam_adjacent_intervals": 5277,
         "cam_max_gap_s": 0.147,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 2713,
-        "cm_edits": 142
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.147,
+        "cm_paired_changed": 1143,
+        "cm_paired_total": 5619,
+        "episodes_total": 7,
+        "episodes_reached": 6,
+        "ep_cte_p90_median_cm": 2.76
       },
       {
         "bag": "custom_nav_20261024_183534.tar.gz",
@@ -1120,10 +1194,16 @@
         "max_vx_ms": 0.222,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 8497,
+        "cam_adjacent_intervals": 8496,
         "cam_max_gap_s": 0.13,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 4114,
-        "cm_edits": 247
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.13,
+        "cm_paired_changed": 2617,
+        "cm_paired_total": 9054,
+        "episodes_total": 15,
+        "episodes_reached": 12,
+        "ep_cte_p90_median_cm": 3.26
       },
       {
         "bag": "custom_nav_20261024_185427.tar.gz",
@@ -1142,10 +1222,16 @@
         "max_vx_ms": 0.394,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 5800,
+        "cam_adjacent_intervals": 5799,
         "cam_max_gap_s": 0.131,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 2960,
-        "cm_edits": 513
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.131,
+        "cm_paired_changed": 2337,
+        "cm_paired_total": 6236,
+        "episodes_total": 10,
+        "episodes_reached": 10,
+        "ep_cte_p90_median_cm": 4.4
       },
       {
         "bag": "custom_nav_20261024_190648.tar.gz",
@@ -1164,10 +1250,16 @@
         "max_vx_ms": 0.403,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 4886,
+        "cam_adjacent_intervals": 4885,
         "cam_max_gap_s": 0.127,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 2617,
-        "cm_edits": 592
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.127,
+        "cm_paired_changed": 1913,
+        "cm_paired_total": 5420,
+        "episodes_total": 10,
+        "episodes_reached": 9,
+        "ep_cte_p90_median_cm": 3.21
       },
       {
         "bag": "custom_nav_20261024_192816.tar.gz",
@@ -1186,10 +1278,16 @@
         "max_vx_ms": 0.413,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 3518,
+        "cam_adjacent_intervals": 3517,
         "cam_max_gap_s": 0.17,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 1858,
-        "cm_edits": 424
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.14,
+        "cm_paired_changed": 1498,
+        "cm_paired_total": 3972,
+        "episodes_total": 7,
+        "episodes_reached": 7,
+        "ep_cte_p90_median_cm": 3.48
       },
       {
         "bag": "custom_nav_20261024_194526.tar.gz",
@@ -1208,10 +1306,16 @@
         "max_vx_ms": 0.432,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 9237,
+        "cam_adjacent_intervals": 9236,
         "cam_max_gap_s": 0.137,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 4318,
-        "cm_edits": 906
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.137,
+        "cm_paired_changed": 3712,
+        "cm_paired_total": 9123,
+        "episodes_total": 18,
+        "episodes_reached": 18,
+        "ep_cte_p90_median_cm": 3.27
       },
       {
         "bag": "custom_nav_20261024_202805.tar.gz",
@@ -1230,10 +1334,16 @@
         "max_vx_ms": 0.415,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 3990,
+        "cam_adjacent_intervals": 3989,
         "cam_max_gap_s": 0.13,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 1910,
-        "cm_edits": 298
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.13,
+        "cm_paired_changed": 1094,
+        "cm_paired_total": 3911,
+        "episodes_total": 7,
+        "episodes_reached": 7,
+        "ep_cte_p90_median_cm": 3.15
       },
       {
         "bag": "custom_nav_20261024_221927.tar.gz",
@@ -1252,10 +1362,16 @@
         "max_vx_ms": 0.417,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 7194,
+        "cam_adjacent_intervals": 7193,
         "cam_max_gap_s": 0.136,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 3597,
-        "cm_edits": 719
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.136,
+        "cm_paired_changed": 2505,
+        "cm_paired_total": 7366,
+        "episodes_total": 14,
+        "episodes_reached": 13,
+        "ep_cte_p90_median_cm": 3.01
       },
       {
         "bag": "custom_nav_20261024_223400.tar.gz",
@@ -1274,10 +1390,16 @@
         "max_vx_ms": 0.445,
         "ekf_stalls_ge_1s": 1,
         "cam_frames": 5861,
+        "cam_adjacent_intervals": 5860,
         "cam_max_gap_s": 8.247,
         "cam_gaps_gt_350ms": 2,
-        "nav_active_cmds": 3132,
-        "cm_edits": 608
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.131,
+        "cm_paired_changed": 2094,
+        "cm_paired_total": 6461,
+        "episodes_total": 15,
+        "episodes_reached": 15,
+        "ep_cte_p90_median_cm": 3.88
       },
       {
         "bag": "custom_nav_20261024_224959.tar.gz",
@@ -1296,10 +1418,16 @@
         "max_vx_ms": 0.404,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 4476,
+        "cam_adjacent_intervals": 4475,
         "cam_max_gap_s": 0.135,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 2272,
-        "cm_edits": 525
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.135,
+        "cm_paired_changed": 1132,
+        "cm_paired_total": 4623,
+        "episodes_total": 10,
+        "episodes_reached": 9,
+        "ep_cte_p90_median_cm": 3.34
       },
       {
         "bag": "custom_nav_20261025_100055.tar.gz",
@@ -1318,10 +1446,16 @@
         "max_vx_ms": 0.423,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 4614,
+        "cam_adjacent_intervals": 4613,
         "cam_max_gap_s": 0.188,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 2181,
-        "cm_edits": 412
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.188,
+        "cm_paired_changed": 2135,
+        "cm_paired_total": 4539,
+        "episodes_total": 13,
+        "episodes_reached": 10,
+        "ep_cte_p90_median_cm": 2.13
       },
       {
         "bag": "custom_nav_20261025_102104.tar.gz",
@@ -1340,10 +1474,16 @@
         "max_vx_ms": 0.415,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 3815,
+        "cam_adjacent_intervals": 3814,
         "cam_max_gap_s": 0.128,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 1599,
-        "cm_edits": 319
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.128,
+        "cm_paired_changed": 1275,
+        "cm_paired_total": 3291,
+        "episodes_total": 12,
+        "episodes_reached": 10,
+        "ep_cte_p90_median_cm": 1.44
       },
       {
         "bag": "custom_nav_20261025_104553.tar.gz",
@@ -1362,10 +1502,16 @@
         "max_vx_ms": 0.416,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 4215,
+        "cam_adjacent_intervals": 4214,
         "cam_max_gap_s": 0.135,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 2533,
-        "cm_edits": 532
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.135,
+        "cm_paired_changed": 1691,
+        "cm_paired_total": 5186,
+        "episodes_total": 9,
+        "episodes_reached": 8,
+        "ep_cte_p90_median_cm": 3.04
       },
       {
         "bag": "custom_nav_20261025_110926.tar.gz",
@@ -1384,10 +1530,16 @@
         "max_vx_ms": 0.423,
         "ekf_stalls_ge_1s": 0,
         "cam_frames": 9101,
+        "cam_adjacent_intervals": 9100,
         "cam_max_gap_s": 0.153,
         "cam_gaps_gt_350ms": 0,
-        "nav_active_cmds": 5520,
-        "cm_edits": 967
+        "cam_active_motion_gaps_gt_350ms": 0,
+        "cam_active_motion_max_gap_s": 0.153,
+        "cm_paired_changed": 4465,
+        "cm_paired_total": 11287,
+        "episodes_total": 20,
+        "episodes_reached": 20,
+        "ep_cte_p90_median_cm": 3.95
       }
     ]
   },
@@ -1412,6 +1564,20 @@
       0.265,
       0.34
     ],
+    "peak_200ms_decel_all22_summary_ms2": {
+      "min": 0.212,
+      "q25": 0.237,
+      "median": 0.261,
+      "q75": 0.305,
+      "max": 0.871
+    },
+    "e2e_avg_decel_all22_summary_ms2": {
+      "min": 0.095,
+      "q25": 0.121,
+      "median": 0.16,
+      "q75": 0.175,
+      "max": 0.34
+    },
     "top_5_steepest_stops": [
       {
         "bag": "custom_nav_20261025_102104.tar.gz",
@@ -1459,6 +1625,206 @@
         "a_peak200ms_ms2": 0.365
       }
     ],
+    "all_stops": [
+      {
+        "bag": "custom_nav_20261025_102104.tar.gz",
+        "t_onset_s": 188.66,
+        "v_peak_ms": 0.381,
+        "stop_dt_s": 1.119,
+        "stop_dist_m": 0.266,
+        "a_avg_ms2": 0.34,
+        "a_peak200ms_ms2": 0.871
+      },
+      {
+        "bag": "custom_nav_20261025_104553.tar.gz",
+        "t_onset_s": 129.82,
+        "v_peak_ms": 0.286,
+        "stop_dt_s": 1.08,
+        "stop_dist_m": 0.201,
+        "a_avg_ms2": 0.265,
+        "a_peak200ms_ms2": 0.656
+      },
+      {
+        "bag": "custom_nav_20261024_190648.tar.gz",
+        "t_onset_s": 137.77,
+        "v_peak_ms": 0.343,
+        "stop_dt_s": 2.111,
+        "stop_dist_m": 0.362,
+        "a_avg_ms2": 0.162,
+        "a_peak200ms_ms2": 0.454
+      },
+      {
+        "bag": "custom_nav_20261025_102104.tar.gz",
+        "t_onset_s": 16.58,
+        "v_peak_ms": 0.409,
+        "stop_dt_s": 2.62,
+        "stop_dist_m": 0.501,
+        "a_avg_ms2": 0.156,
+        "a_peak200ms_ms2": 0.382
+      },
+      {
+        "bag": "custom_nav_20261024_194526.tar.gz",
+        "t_onset_s": 214.9,
+        "v_peak_ms": 0.4,
+        "stop_dt_s": 2.281,
+        "stop_dist_m": 0.452,
+        "a_avg_ms2": 0.175,
+        "a_peak200ms_ms2": 0.365
+      },
+      {
+        "bag": "custom_nav_20261025_104553.tar.gz",
+        "t_onset_s": 232.02,
+        "v_peak_ms": 0.34,
+        "stop_dt_s": 1.882,
+        "stop_dist_m": 0.33,
+        "a_avg_ms2": 0.181,
+        "a_peak200ms_ms2": 0.31
+      },
+      {
+        "bag": "custom_nav_20261025_100055.tar.gz",
+        "t_onset_s": 137.06,
+        "v_peak_ms": 0.423,
+        "stop_dt_s": 2.879,
+        "stop_dist_m": 0.684,
+        "a_avg_ms2": 0.147,
+        "a_peak200ms_ms2": 0.292
+      },
+      {
+        "bag": "custom_nav_20261025_110926.tar.gz",
+        "t_onset_s": 525.3,
+        "v_peak_ms": 0.365,
+        "stop_dt_s": 2.14,
+        "stop_dist_m": 0.389,
+        "a_avg_ms2": 0.171,
+        "a_peak200ms_ms2": 0.274
+      },
+      {
+        "bag": "custom_nav_20261024_223400.tar.gz",
+        "t_onset_s": 144.26,
+        "v_peak_ms": 0.395,
+        "stop_dt_s": 3.44,
+        "stop_dist_m": 0.607,
+        "a_avg_ms2": 0.115,
+        "a_peak200ms_ms2": 0.27
+      },
+      {
+        "bag": "custom_nav_20261025_110926.tar.gz",
+        "t_onset_s": 561.34,
+        "v_peak_ms": 0.312,
+        "stop_dt_s": 2.725,
+        "stop_dist_m": 0.38,
+        "a_avg_ms2": 0.115,
+        "a_peak200ms_ms2": 0.266
+      },
+      {
+        "bag": "custom_nav_20261025_110926.tar.gz",
+        "t_onset_s": 142.8,
+        "v_peak_ms": 0.391,
+        "stop_dt_s": 2.36,
+        "stop_dist_m": 0.42,
+        "a_avg_ms2": 0.166,
+        "a_peak200ms_ms2": 0.261
+      },
+      {
+        "bag": "custom_nav_20261024_192816.tar.gz",
+        "t_onset_s": 143.88,
+        "v_peak_ms": 0.407,
+        "stop_dt_s": 2.299,
+        "stop_dist_m": 0.473,
+        "a_avg_ms2": 0.177,
+        "a_peak200ms_ms2": 0.26
+      },
+      {
+        "bag": "custom_nav_20261025_102104.tar.gz",
+        "t_onset_s": 207.44,
+        "v_peak_ms": 0.381,
+        "stop_dt_s": 3.4,
+        "stop_dist_m": 0.524,
+        "a_avg_ms2": 0.112,
+        "a_peak200ms_ms2": 0.256
+      },
+      {
+        "bag": "custom_nav_20261025_104553.tar.gz",
+        "t_onset_s": 275.74,
+        "v_peak_ms": 0.408,
+        "stop_dt_s": 2.281,
+        "stop_dist_m": 0.468,
+        "a_avg_ms2": 0.179,
+        "a_peak200ms_ms2": 0.256
+      },
+      {
+        "bag": "custom_nav_20261025_110926.tar.gz",
+        "t_onset_s": 195.56,
+        "v_peak_ms": 0.404,
+        "stop_dt_s": 2.561,
+        "stop_dist_m": 0.486,
+        "a_avg_ms2": 0.158,
+        "a_peak200ms_ms2": 0.252
+      },
+      {
+        "bag": "custom_nav_20261024_202805.tar.gz",
+        "t_onset_s": 255.33,
+        "v_peak_ms": 0.371,
+        "stop_dt_s": 3.462,
+        "stop_dist_m": 0.771,
+        "a_avg_ms2": 0.107,
+        "a_peak200ms_ms2": 0.248
+      },
+      {
+        "bag": "custom_nav_20261024_194526.tar.gz",
+        "t_onset_s": 503.96,
+        "v_peak_ms": 0.356,
+        "stop_dt_s": 2.201,
+        "stop_dist_m": 0.393,
+        "a_avg_ms2": 0.162,
+        "a_peak200ms_ms2": 0.233
+      },
+      {
+        "bag": "custom_nav_20261024_185427.tar.gz",
+        "t_onset_s": 33.94,
+        "v_peak_ms": 0.354,
+        "stop_dt_s": 2.04,
+        "stop_dist_m": 0.355,
+        "a_avg_ms2": 0.174,
+        "a_peak200ms_ms2": 0.231
+      },
+      {
+        "bag": "custom_nav_20261024_194526.tar.gz",
+        "t_onset_s": 481.04,
+        "v_peak_ms": 0.382,
+        "stop_dt_s": 3.158,
+        "stop_dist_m": 0.432,
+        "a_avg_ms2": 0.121,
+        "a_peak200ms_ms2": 0.23
+      },
+      {
+        "bag": "custom_nav_20261025_110926.tar.gz",
+        "t_onset_s": 300.48,
+        "v_peak_ms": 0.315,
+        "stop_dt_s": 3.321,
+        "stop_dist_m": 0.39,
+        "a_avg_ms2": 0.095,
+        "a_peak200ms_ms2": 0.219
+      },
+      {
+        "bag": "custom_nav_20261024_223400.tar.gz",
+        "t_onset_s": 360.78,
+        "v_peak_ms": 0.316,
+        "stop_dt_s": 2.279,
+        "stop_dist_m": 0.348,
+        "a_avg_ms2": 0.139,
+        "a_peak200ms_ms2": 0.217
+      },
+      {
+        "bag": "custom_nav_20261024_221927.tar.gz",
+        "t_onset_s": 167.68,
+        "v_peak_ms": 0.417,
+        "stop_dt_s": 3.457,
+        "stop_dist_m": 0.718,
+        "a_avg_ms2": 0.121,
+        "a_peak200ms_ms2": 0.212
+      }
+    ],
     "collision_monitor_zero_cut_stops": [
       {
         "bag": "custom_nav_20261025_102104.tar.gz",
@@ -1479,7 +1845,7 @@
         "a_peak200ms_ms2": 0.266
       }
     ],
-    "engineering_interpretation": "Direct EKF telemetry across 16 Oct 23-25 bags (6,590.6 s) shows physical DDSM115 hub-motor braking reaches 0.656-0.871 m/s^2 transient peak 200 ms deceleration during abrupt /cmd_vel_nav -> 0 stops (which does NOT certify a sustained continuous 0.72 m/s^2 lower bound), while end-to-end effective deceleration including velocity-smoother ramping (0.50 m/s^2) and pipeline lag is 0.265-0.340 m/s^2 (matching the regime of our deployed LuckFollowPath 0.35 m/s^2 controller parameter; external ground-truth E-stop certification remains future work)."
+    "engineering_interpretation": "Direct EKF telemetry recorded on the physical 9.5 kg robot across all 16 archived ROS 2 bags (6,590.6 s total) captures 22 real stops from v >= 0.25 m/s: the two steepest abrupt /cmd_vel_nav -> 0 step-stops reach 0.656-0.871 m/s^2 transient peak 200 ms deceleration (0.265-0.340 m/s^2 end-to-end average), while across all 22 stops (including gentle goal-approach decelerations) peak 200 ms deceleration has median/IQR/min-max reported above. Neither transient peak nor routine approach stops certify a continuous emergency lower bound; external-ground-truth high-speed E-stop certification remains future work."
   },
   "on_jetson_rgbd_semantic_probe_20261019": {
     "models_evaluated": [
@@ -1565,10 +1931,10 @@
     "physical_hardware_verified": [
       "Dual-height camera-LiDAR calibration (3.481 mm hold-out RMS)",
       "HS-ALOF cost retention (99.94% overhang retention, 39 resize tests)",
-      "UDP 4 MiB socket fix (1.205 s -> 0.128-0.188 s max camera gap across 36,042 live frames, 0 drops >0.35 s)",
-      "DDSM115 RS485 bus (31.89 ms RTT, 0/829 errors) & ramp 50->10 A/B + loaded floor stops",
-      "6-run 2,399.6 s indoor autonomous navigation up to 0.40 m/s (48/54 Oct 25 episodes reached, 20/20 in 608.3 s run, p50 CTE 1.28 cm)",
-      "2,374 s real Jetson Orin Nano tegrastats (Cerebellum-only 6-core CPU 74.0-77.5% p50, 77.8-87.7% p95, 96.3% peak)",
+      "UDP 4 MiB socket fix (1.205 s -> 98,398/98,400 = 99.998% adjacent inter-frame compliance <=0.35 s across all 16 live ROS 2 bags; 0 active-motion gaps >0.35 s, max active-motion interval 0.188 s; both startup gaps in 223400 occurred at 0.000 m stationary bringup gated by /motion_freshness_guard)",
+      "DDSM115 RS485 bus (31.89 ms RTT, 0/829 errors), ramp 50->10 A/B, loaded floor stops, and 22-stop real physical braking distribution across all 16 bags (top-2 steepest abrupt step-stops 0.656-0.871 m/s^2 transient peak 200 ms decel)",
+      "Full 16-bag 6,590.6 s (1.83 h) live physical closed-loop indoor autonomous navigation (530.52 m wheel path, 2,570 global plans, 177/203 = 87.2% episodes reached, median |CTE| p90 3.17 cm, 33,858/101,501 = 33.4% unified Collision Monitor edits; 48/54 = 88.9% in Oct 25 0.40 m/s runs, 20/20 in Run 4)",
+      "6,487 s (1.80 h) live Jetson Orin Nano 1 Hz tegrastats across all 16 bags (Cerebellum-only 6-core CPU 72.5-77.5% p50, 75.3-87.7% p95, 99.5% peak during 223400 startup burst)",
       "Field exploration anti-premature-termination (16/17 goals, 0.89 m median step)",
       "cuVSLAM shadow covariance gate (535 s, 2,728/2,728 fault frames rejected)",
       "On-Jetson passive RGB-D semantic perception probe (YOLO11s-seg/YOLOE, 0.019 ms RGB-D sync)",
@@ -1576,9 +1942,9 @@
     ],
     "simulation_benchmark_validated": [
       "EXP-1 / EXP-1B: HS-ALOF vs. VoxelLayer-Persistent/Decay & 4-scenario adversarial suite",
-      "EXP-2: LIT-Explore multi-apartment coverage & dynamic doorway recovery",
-      "EXP-3 / EXP-6D: VP-DBSF latency sweep (0-250 ms) & 0.75 m/s blind-corner stress test",
-      "EXP-4 / EXP-4B / EXP-4C: KAST-Map loop-anchored mapping, active disambiguation (900 queries), LOS docking",
+      "EXP-2 / EXP-2B: LIT-Explore multi-apartment coverage, dynamic doorway recovery, & severe loop-closure warp stress",
+      "EXP-3 / EXP-6D: VP-DBSF exact zero-delay latency sweep (0-250 ms) & 0.75 m/s blind-corner stress + adversarial boundary verification",
+      "EXP-4 / EXP-4B / EXP-4C / EXP-4C-Stress: KAST-Map loop-anchored mapping, active disambiguation (1,705 queries including negation/correction & conditional read-back sensitivity), LOS docking",
       "EXP-5: Cerebrum ToolBatch concurrency & streaming TTS contention sweep",
       "EXP-6A: Analytical stage-compounding sensitivity projection"
     ],
